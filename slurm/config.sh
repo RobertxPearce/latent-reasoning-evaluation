@@ -25,7 +25,7 @@ load_environment() {
 
 # Problems held out for task 3's probes. 0: no held-out problems, the probes are cross-validated inside E2H.
 # Decide before training: changing it changes the training data, so every model must be trained again.
-N_CALIBRATION=0
+N_CALIBRATION=5000
 
 # Task 2: numbers of in-context examples
 SHOTS="0 1 2 4"
