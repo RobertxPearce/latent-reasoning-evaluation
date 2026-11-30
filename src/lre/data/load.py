@@ -61,3 +61,57 @@ def load_e2h_gsm8k() -> list[dict]:
         })
 
     return records
+
+
+MATH_SUBJECTS = [
+    "algebra", "counting_and_probability", "geometry", "intermediate_algebra",
+    "number_theory", "prealgebra", "precalculus",
+]
+# The version the project's numbers come from
+MATH_REVISION = "21a5633873b6a120296cce3e2df9d5550074f4a3"
+# A plain number; commas only between groups of three digits, so a list such as "12,9" isn't one
+PLAIN_NUMBER = re.compile(r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|-?\.\d+")
+
+
+def boxed_number(solution: str) -> str | None:
+    """The plain number in the last \\boxed{...} of a MATH solution, without commas or "$"; None if the answer
+    isn't a plain number (a fraction, an expression, text, a list, ...)."""
+    start = solution.rfind("\\boxed{")
+    if start < 0:
+        return None
+
+    start += len("\\boxed{")
+    depth, end = 1, start
+    while end < len(solution) and depth:
+        depth += {"{": 1, "}": -1}.get(solution[end], 0)
+        end += 1
+    if depth:
+        return None
+
+    answer = solution[start:end - 1].replace("\\!", "").replace("\\$", "").replace("$", "").strip()
+    return answer.replace(",", "") if PLAIN_NUMBER.fullmatch(answer) else None
+
+
+def load_math(split: str, levels: list[int]) -> list[dict]:
+    """Load the MATH problems ("train" or "test") of these difficulty levels (1-5) whose answer is a plain number,
+    the only answers `lre.metrics` can score. Problems with a figure ([asy] code) are dropped.
+
+    Adds `level` and `subject` to the shared record shape. `steps` is empty: the solutions are prose.
+    """
+    records = []
+    for subject in MATH_SUBJECTS:
+        ds = load_dataset("EleutherAI/hendrycks_math", subject, split=split, revision=MATH_REVISION)
+        for i, row in enumerate(ds):
+            answer = boxed_number(row["solution"])
+            if row["level"] not in {f"Level {n}" for n in levels} or answer is None or "[asy]" in row["problem"]:
+                continue
+            records.append({
+                "id": f"math-{split}-{subject}-{i}",
+                "question": row["problem"].strip(),
+                "steps": [],
+                "answer": answer,
+                "level": int(row["level"].split()[-1]),
+                "subject": subject,
+            })
+
+    return records
