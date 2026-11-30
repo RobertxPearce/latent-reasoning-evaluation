@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #SBATCH --open-mode=append
 # Task 1, easy-to-hard generalization: the easy models on E2H-GSM8K. Needs the three easy runs to be finished.
-[ -f slurm/common.sh ] || { echo "run this from the repo root"; exit 1; }
-source slurm/common.sh
+[ -f run/slurm/common.sh ] || { echo "run this from the repo root"; exit 1; }
+source run/slurm/common.sh
 
 SUITE=${SUITE:-easy}
 LIMIT=${LIMIT:-}   # only the first N problems (the pilot)

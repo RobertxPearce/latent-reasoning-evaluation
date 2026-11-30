@@ -1,5 +1,5 @@
 # Sourced at the start of every job, from the repo root.
-source slurm/config.sh
+source run/slurm/config.sh
 load_environment
 # conda's activation scripts can fail under these, so they come after it
 set -euo pipefail

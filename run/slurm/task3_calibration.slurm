@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #SBATCH --open-mode=append
 # Task 3, calibration: confidence probes on the models of tasks 1 and 2. Runs after both, and reuses their outputs.
-[ -f slurm/common.sh ] || { echo "run this from the repo root"; exit 1; }
-source slurm/common.sh
+[ -f run/slurm/common.sh ] || { echo "run this from the repo root"; exit 1; }
+source run/slurm/common.sh
 
 SUITES=${SUITES:-easy full}
 LIMIT=${LIMIT:-}   # only the first N problems (the pilot)

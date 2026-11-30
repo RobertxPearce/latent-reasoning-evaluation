@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #SBATCH --open-mode=append
 # Task 2, in-context learning: the full-data models on MATH with 0, 1, 2, 4 examples. Needs the three full runs.
-[ -f slurm/common.sh ] || { echo "run this from the repo root"; exit 1; }
-source slurm/common.sh
+[ -f run/slurm/common.sh ] || { echo "run this from the repo root"; exit 1; }
+source run/slurm/common.sh
 
 SUITE=${SUITE:-full}
 LIMIT=${LIMIT:-}   # only the first N problems (the pilot)

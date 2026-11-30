@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run once on a node with internet (usually the login node), from the repo root: downloads GPT-2 and makes data/.
-#   bash slurm/setup.sh
-cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
-source slurm/config.sh
+#   bash run/slurm/setup.sh
+cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
+source run/slurm/config.sh
 load_environment
 set -euo pipefail
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
@@ -11,7 +11,7 @@ export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
 if [ -d checkpoints ] && [ -f data/config.json ]; then
     old=$(python -c "import json; print(json.load(open('data/config.json')).get('n_calibration', 0))")
     if [ "$old" != "$N_CALIBRATION" ]; then
-        echo "checkpoints/ holds models trained with N_CALIBRATION=$old, but slurm/config.sh says $N_CALIBRATION."
+        echo "checkpoints/ holds models trained with N_CALIBRATION=$old, but run/slurm/config.sh says $N_CALIBRATION."
         echo "Set it back, or move checkpoints/ and outputs/ away first."
         exit 1
     fi

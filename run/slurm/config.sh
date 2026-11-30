@@ -1,4 +1,5 @@
-# Cluster settings: the only file to edit. Sourced by the other scripts in slurm/.
+# Cluster settings: the only file to edit. Sourced by the other scripts in run/slurm/. run/lambda/ reads N_CALIBRATION
+# and SHOTS from here too.
 
 # Flags for every job. Partition and account are required on most clusters: fill them in.
 SBATCH_FLAGS=(
