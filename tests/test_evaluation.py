@@ -7,13 +7,14 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 import yaml
 from transformers import AutoTokenizer, GPT2Config, GPT2LMHeadModel
 
 from lre.data import boxed_number
-from lre.evaluation import cross_val_confidence, few_shot_prefix, fit_probe, load_run, make_prompts, predict_one
+from lre.evaluation import cross_val_confidence, few_shot_prefix, find_answer, fit_probe, load_run, make_prompts, predict_one
 from lre.metrics import auroc, brier, ece, wilson_interval
 from lre.training.config import TrainConfig
 from lre.training.loop import best_checkpoint, train
@@ -61,9 +62,7 @@ def test_predict_one(runs, name):
     assert row["n_thoughts"] == (2 if name == "coconut" else 0)
 
     # The saved states are the model's own, at the right positions
-    if not row["has_marker"]:
-        new = tokenizer.encode(row["output"])
-        assert row["n_prompt_tokens"] == len(prompt) and len(new) <= 6
+    assert row["n_prompt_tokens"] == len(prompt) and row["n_new_tokens"] <= 6
     with torch.no_grad():
         ids = torch.tensor([prompt])
         hidden = model(input_ids=ids, attention_mask=torch.ones_like(ids)).hidden_states[0]
@@ -93,7 +92,7 @@ def test_pre_answer_position_and_probability(runs, name, text):
     reply = tokenizer.encode(text)
     row, states = predict_one(Scripted(model, reply + [tokenizer.eos_token_id]), prompt, "7", cfg, tokenizer, tokens,
                               CPU, max_new_tokens=20)
-    assert row["correct"] and row["correct_lenient"] and row["has_marker"] and row["n_new_tokens"] == len(reply)
+    assert row["correct"] and row["correct_lenient"] and row["answered"] and row["n_new_tokens"] == len(reply)
 
     with torch.no_grad():
         ids = torch.tensor([prompt + reply])
@@ -105,12 +104,112 @@ def test_pre_answer_position_and_probability(runs, name, text):
     assert row["answer_prob"] == pytest.approx(logits[marker, ids[0, marker + 1]].exp().item(), rel=1e-3)
 
 
+@pytest.mark.parametrize("text, scored, continued", [
+    ("### 7", "### 7", False),
+    ("### 7\n", "### 7", False),
+    ("### 7\n\nWhat is 2 + 2?\n### 4", "### 7", True),
+    ("<<5+2=7>>\n### 7\n\nNext?\n<<1+1=2>>\n### 2", "<<5+2=7>>\n### 7", True),
+    ("### 7 #### 4", "### 7", True),
+    ("###\n7\n\nNext?\n### 4", "###\n7", True),
+    ("#### 7\nNext?\n#### 4", "#### 7", True),
+    ("##### 7\nNext?\n### 4", "##### 7", True),
+])
+@pytest.mark.parametrize("name", ["cot", "coconut"])
+def test_only_the_first_answer_counts(runs, name, text, scored, continued):
+    cfg, epoch, model, tokenizer, tokens = load_run(runs[name], CPU)
+    prompt = make_prompts(RECORDS[:1], cfg, epoch, tokenizer, tokens)[0]
+
+    def run(reply):
+        ids = tokenizer.encode(reply) + [tokenizer.eos_token_id]
+        return predict_one(Scripted(model, ids), prompt, "7", cfg, tokenizer, tokens, CPU, max_new_tokens=60)
+
+    row, states = run(text)
+    assert row["correct"] and row["correct_lenient"] and row["answered"]
+    assert row["output"] == text and row["scored_output"].rstrip() == scored and row["continued"] == continued
+
+    # What comes after the first answer changes nothing
+    short_row, short_states = run(scored)
+    assert row["answer_prob"] == pytest.approx(short_row["answer_prob"], rel=1e-3)
+    assert all(np.allclose(states[k], short_states[k], atol=1e-4) for k in states)
+
+
+def test_wrong_first_answer_isnt_rescued_by_a_later_one(runs):
+    cfg, epoch, model, tokenizer, tokens = load_run(runs["cot"], CPU)
+    prompt = make_prompts(RECORDS[:1], cfg, epoch, tokenizer, tokens)[0]
+    reply = tokenizer.encode("### 4\n\nWhat is 5 + 2?\n### 7")
+    row, _ = predict_one(Scripted(model, reply), prompt, "7", cfg, tokenizer, tokens, CPU, max_new_tokens=60)
+    assert not row["correct"] and not row["correct_lenient"]
+
+
+def test_token_limit_after_a_complete_answer_is_not_a_cut_off(runs):
+    cfg, epoch, model, tokenizer, tokens = load_run(runs["cot"], CPU)
+    prompt = make_prompts(RECORDS[:1], cfg, epoch, tokenizer, tokens)[0]
+    for text, cut_off in (("### 7\n\nWhat is 5", False), ("<<5+2=7>>\n###", True), ("<<5+2=7>>\n<<7", True)):
+        reply = tokenizer.encode(text)
+        row, _ = predict_one(Scripted(model, reply), prompt, "7", cfg, tokenizer, tokens, CPU, len(reply))
+        assert row["hit_token_limit"] == cut_off, text
+
+
+def test_marker_without_an_answer_is_unanswered(runs):
+    cfg, epoch, model, tokenizer, tokens = load_run(runs["cot"], CPU)
+    prompt = make_prompts(RECORDS[:1], cfg, epoch, tokenizer, tokens)[0]
+    for text in ("###", "### ", "###\n\n"):
+        reply = tokenizer.encode(text) + [tokenizer.eos_token_id]
+        row, _ = predict_one(Scripted(model, reply), prompt, "7", cfg, tokenizer, tokens, CPU, 20)
+        assert not row["answered"] and row["answer_prob"] == 0 and not row["correct"]
+
+
+def test_find_answer_ignores_short_hashes():
+    tok = AutoTokenizer.from_pretrained("openai-community/gpt2")
+    assert find_answer(tok.encode("Question #1 is 5"), tok) is None
+    assert find_answer([], tok) is None
+    ids = tok.encode("Box #2\n### 7")
+    marker, start, end = find_answer(ids, tok)
+    assert tok.decode(ids[marker:start]) == "###" and tok.decode(ids[start:end]) == " 7"
+
+
+def test_task3_answered_only(tmp_path):
+    """A baseline that knows nothing, except that a missing answer is wrong: above chance over all problems, at chance
+    over the answered ones."""
+    spec = importlib.util.spec_from_file_location("task3", REPO / "scripts" / "task3_calibration.py")
+    task3 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(task3)
+
+    rng = np.random.default_rng(0)
+    for method in task3.METHODS:
+        folder = tmp_path / "outputs" / f"gsm-{method}-easy" / "e2h"
+        folder.mkdir(parents=True)
+        with open(folder / "predictions.jsonl", "w") as f:
+            for i in range(1500):
+                answered = bool(rng.random() < 0.7) and method != "no-cot"
+                f.write(json.dumps({
+                    "id": f"p{i}", "n_steps": 1 + i % 5, "answered": answered,
+                    "correct": answered and bool(rng.random() < 0.5), "correct_lenient": False,
+                    "answer_prob": float(rng.random()) if answered else 0.0}) + "\n")
+        np.savez(folder / "hidden.npz", pre_answer=rng.normal(size=(1500, 2, 4)).astype(np.float32))
+        (folder / "meta.json").write_text("{}")
+
+    argv = ["task3", "--suite", "easy", "--outputs", str(tmp_path / "outputs"), "--results", str(tmp_path / "results")]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("sys.argv", argv)
+        task3.main()
+
+    table = pd.read_csv(tmp_path / "results" / "easy" / "task3_calibration.csv")
+    rows = table[(table["method"] == "cot") & (table["source"] == "answer_prob") & (table["group"] == "all")]
+    score = rows.set_index("problems")["auroc"]
+    assert score["all"] > 0.6 and abs(score["answered"] - 0.5) < 0.05
+    # both problem sets are there for every row, and a method that never answers doesn't stop the script
+    assert (table["problems"] == "all").sum() == (table["problems"] == "answered").sum()
+    none = table[(table["method"] == "no-cot") & (table["problems"] == "answered")]
+    assert (none["n"] == 0).all() and none["auroc"].isna().all()
+
+
 def test_no_marker_is_wrong_with_zero_probability(runs):
     cfg, epoch, model, tokenizer, tokens = load_run(runs["cot"], CPU)
     prompt = make_prompts(RECORDS[:1], cfg, epoch, tokenizer, tokens)[0]
     for reply in (tokenizer.encode("no idea"), []):
         row, _ = predict_one(Scripted(model, reply + [tokenizer.eos_token_id]), prompt, "7", cfg, tokenizer, tokens, CPU, 20)
-        assert not row["correct"] and row["answer_prob"] == 0 and not row["has_marker"]
+        assert not row["correct"] and row["answer_prob"] == 0 and not row["answered"]
 
 
 def test_too_long_prompt_is_refused(runs):

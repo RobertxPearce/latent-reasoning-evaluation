@@ -2,11 +2,14 @@
 Run a trained model on a set of problems. Used by scripts/predict.py.
 
 For every problem: the greedy answer, scored with both rules in lre.metrics, the model's probability of the answer it
-wrote, and the hidden states of every layer at the positions the confidence probes read:
+wrote, and the hidden states of every layer at the positions the confidence probes read.
 
-    pre_answer      the position just before the answer marker "###" (the last one, as in scoring). CoT: the end of its
-                    last written step. No-CoT: the end of the question. COCONUT: the end-of-thoughts marker. Without a
-                    marker, the last position.
+Only the first answer counts (`find_answer`): a model that has seen in-context examples can answer the problem and then
+go on to make up the next one, and the rules in lre.metrics would score that one, because they read the last "###".
+
+    pre_answer      the position just before the first answer marker "###". CoT: the end of its last written step.
+                    No-CoT: the end of the question. COCONUT: the end-of-thoughts marker. Without a marker, the last
+                    position.
     last_thought    COCONUT only: the last thought.
 """
 
@@ -61,6 +64,28 @@ def make_prompts(records, cfg, epoch, tokenizer, tokens, demos=None, shots=0, se
     return prompts
 
 
+def find_answer(new_ids: list[int], tokenizer) -> tuple[int, int, int] | None:
+    """Where the first answer is in the generated tokens: (marker, start, end). The marker is the first run of "#" with
+    at least three of them, at `marker`; the answer is new_ids[start:end], up to the end of its line, the next "#" or
+    the end of the text. None if there is no marker."""
+    pieces = [tokenizer.decode([i]) for i in new_ids]
+    i = 0
+    while i < len(pieces):
+        start, hashes = i, 0
+        while i < len(pieces) and pieces[i].strip() and not pieces[i].strip().strip("#"):
+            hashes += pieces[i].count("#")
+            i += 1
+        if hashes >= 3:
+            end = i
+            while end < len(pieces) and not pieces[end].strip():  # blank before the answer, e.g. a newline
+                end += 1
+            while end < len(pieces) and "\n" not in pieces[end] and "#" not in pieces[end]:
+                end += 1
+            return start, i, end
+        i = max(i, start + 1)
+    return None
+
+
 @torch.no_grad()
 def predict_one(model, prompt: list[int], gold: str, cfg, tokenizer, tokens, device, max_new_tokens: int):
     """One problem: (its record, {position name: hidden states (layers, width)}). Layer 0 is the embeddings."""
@@ -82,26 +107,28 @@ def predict_one(model, prompt: list[int], gold: str, cfg, tokenizer, tokens, dev
         new_ids = output[0][len(prompt):].tolist()
         if tokenizer.eos_token_id in new_ids:
             new_ids = new_ids[:new_ids.index(tokenizer.eos_token_id)]
+        n_generated, full_text = len(new_ids), tokenizer.decode(new_ids, skip_special_tokens=True)
+
+        # Everything after the first answer is left out
+        found = find_answer(new_ids, tokenizer)
+        marker, start, end = found or (len(new_ids),) * 3
+        new_ids = new_ids[:end]
+        answer_ids = new_ids[start:]
+        answered = bool(tokenizer.decode(answer_ids).strip())
         new = torch.tensor([new_ids], dtype=torch.long, device=device)
 
         # One more pass over the prompt (its thoughts filled in) and the answer, for the hidden states of all layers
         hidden = base.base_model(inputs_embeds=torch.cat([prompt_embeds, embed(new)], dim=1),
                                  output_hidden_states=True, use_cache=False).hidden_states
 
-        # "###" is one GPT-2 token. Its last appearance starts the answer that scoring reads
-        marker = tokenizer.convert_tokens_to_ids("###")
-        has_marker = marker in new_ids
-        m = len(new_ids) - 1 - new_ids[::-1].index(marker) if has_marker else None
-
-        # The model's probability of the answer it wrote (0 if it wrote none)
+        # The model's probability of the answer it wrote (0 if it wrote none: see `answered`)
         answer_prob = 0.0
-        if has_marker and m + 1 < len(new_ids):
-            first = len(prompt) + m  # the marker's position predicts the answer's first token
-            logits = base.get_output_embeddings()(hidden[-1][0, first:-1]).float()
-            answer_ids = new[0, m + 1:]
-            answer_prob = logits.log_softmax(-1).gather(1, answer_ids[:, None]).sum().exp().item()
+        if answered:
+            before = len(prompt) + start - 1  # the marker's last position predicts the answer's first token
+            logits = base.get_output_embeddings()(hidden[-1][0, before:-1]).float()
+            answer_prob = logits.log_softmax(-1).gather(1, new[0, start:, None]).sum().exp().item()
 
-    positions = {"pre_answer": len(prompt) + (m if has_marker else len(new_ids)) - 1}
+    positions = {"pre_answer": len(prompt) + marker - 1}
     if cfg.method == "coconut" and tokens.latent_id in prompt:
         positions["last_thought"] = len(prompt) - 1 - prompt[::-1].index(tokens.latent_id)
     states = {
@@ -112,16 +139,20 @@ def predict_one(model, prompt: list[int], gold: str, cfg, tokenizer, tokens, dev
     strict, lenient = extract_answer_strict(text), extract_answer(text)
     record = {
         "answer": gold,
-        "output": text,
+        "output": full_text,
+        "scored_output": text,
         "extracted": strict,
         "correct": is_correct_strict(strict, gold),
         "extracted_lenient": lenient,
         "correct_lenient": is_correct(lenient, gold),
         "answer_prob": answer_prob,
-        "has_marker": has_marker,
+        "answered": answered,
+        # wrote more text after the first answer
+        "continued": answered and bool(full_text[len(text):].strip()),
         "n_new_tokens": len(new_ids),
         "n_thoughts": prompt.count(tokens.latent_id),
         "n_prompt_tokens": len(prompt),
-        "hit_token_limit": len(new_ids) >= max_new_tokens,
+        # the limit cut off the answer (or came before one); text after a complete answer doesn't count
+        "hit_token_limit": n_generated >= max_new_tokens and end == n_generated,
     }
     return record, states

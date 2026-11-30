@@ -65,6 +65,7 @@ def main() -> None:
     best_epoch, checkpoint = best_checkpoint(args.checkpoints / args.run)
     settings = {
         "run": args.run, "epoch": best_epoch, "checkpoint_mtime": checkpoint.stat().st_mtime, "data": args.data,
+        "scoring": "first answer",  # older outputs, which scored the last "###", are refused
         "shots": args.shots, "max_new_tokens": args.max_new_tokens, "limit": args.limit, "seed": args.seed,
     }
     meta_path = folder / "meta.json"

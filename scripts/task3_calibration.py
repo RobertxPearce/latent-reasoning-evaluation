@@ -9,6 +9,10 @@ For each method, two confidences are measured on E2H and (with --shots) on MATH:
     probe         logistic regression on one layer's hidden state, at each position saved by scripts/predict.py
     answer_prob   the model's own probability of the answer it wrote (a baseline; needs no fitting)
 
+Each is reported for all problems and for the answered ones only (the `problems` column). A problem without an answer is
+wrong under the strict rule and has answer_prob 0, so over all problems both confidences get credit just for noticing a
+missing answer. Compare confidences on the answered problems; over all of them, it's a different question.
+
 What the probe is fit on (--fit-on):
 
     cv            5-fold cross-validation inside E2H: each problem is scored by a probe that wasn't fit on it. The
@@ -35,6 +39,8 @@ POSITIONS = ["pre_answer", "last_thought"]
 
 
 def metrics(confidence: np.ndarray, correct: np.ndarray) -> dict:
+    if not len(correct):
+        return {"n": 0} | dict.fromkeys(["accuracy", "mean_confidence", "auroc", "ece", "brier"], float("nan"))
     return {
         "n": len(correct),
         "accuracy": correct.mean(),
@@ -84,10 +90,12 @@ def main() -> None:
         def record(test, source, position, confidence):
             _, df, y = tests[test]
             info = {"method": method, "test": test, "source": source, "position": position}
+            answered = df["answered"].to_numpy()
             for name, mask in groups(df, args.max_easy_steps):
-                rows.append(info | {"group": name} | metrics(confidence[mask], y[mask]))
-            confidences.extend(info | {"id": i, "n_steps": n, "correct": c, "confidence": p}
-                               for i, n, c, p in zip(df["id"], df["n_steps"], y, confidence))
+                for problems, keep in (("all", mask), ("answered", mask & answered)):
+                    rows.append(info | {"group": name, "problems": problems} | metrics(confidence[keep], y[keep]))
+            confidences.extend(info | {"id": i, "n_steps": n, "answered": a, "correct": c, "confidence": p}
+                               for i, n, a, c, p in zip(df["id"], df["n_steps"], answered, y, confidence))
 
         for test, (_, df, _) in tests.items():
             record(test, "answer_prob", "", df["answer_prob"].to_numpy())

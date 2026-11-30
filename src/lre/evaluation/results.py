@@ -30,10 +30,15 @@ def load_hidden(folder: str | Path, position: str, layer: int) -> np.ndarray | N
 
 
 def accuracy_row(df: pd.DataFrame) -> dict:
-    """Accuracy with both scoring rules and 95% Wilson intervals; the share of answers with "###" and cut off."""
+    """Accuracy with both scoring rules and 95% Wilson intervals; the shares of problems that got
+    an answer ("###" and something after it), whose answer was cut off, and where the model wrote on after its answer."""
     row = {"n": len(df)}
     for column, name in (("correct", "strict"), ("correct_lenient", "lenient")):
         k = int(df[column].sum())
         low, high = wilson_interval(k, len(df))
         row |= {f"acc_{name}": k / len(df), f"acc_{name}_low": low, f"acc_{name}_high": high}
-    return row | {"marker_rate": df["has_marker"].mean(), "cut_off_rate": df["hit_token_limit"].mean()}
+    return row | {
+        "answered_rate": df["answered"].mean(),
+        "cut_off_rate": df["hit_token_limit"].mean(),
+        "continued_rate": df["continued"].mean(),
+    }
