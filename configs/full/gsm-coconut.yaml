@@ -1,0 +1,36 @@
+# COCONUT on all of GSM8k-Aug. Settings from John's configs/gsm-coconut.yaml (the paper's GPT-2
+# settings), with our data files. Starts from the best checkpoint of gsm-cot-full, which must be finished.
+# max_latent_stage: 3 is decided for the easy split (implementation_differences.md, section 13).
+#   python scripts/train.py configs/full/gsm-coconut.yaml
+name: gsm-coconut-full
+method: coconut
+train_path: data/coconut/train_full.json
+val_path: data/coconut/valid_full.json
+model_id: openai-community/gpt2
+save_path: checkpoints
+
+c_thought: 2
+epochs_per_stage: 3
+max_latent_stage: 3
+pad_latent_to_max: true
+
+seed: 0
+num_epochs: 25
+batch_size_training: 32
+gradient_accumulation_steps: 4
+lr: 0.0001
+weight_decay: 0.01
+reset_optimizer: true
+precision: bf16
+
+max_new_tokens: 64
+val_gen_from_epoch: 13
+save_only_improve: false
+save_dtype: float32
+
+load_best_from: gsm-cot-full
+load_from_cot: true
+resume: 3
+
+num_workers: 1
+log_every: 100

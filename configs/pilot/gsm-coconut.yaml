@@ -1,0 +1,35 @@
+# PILOT: a few minutes on a GPU, to check that everything runs on the cluster. The numbers mean nothing.
+name: gsm-coconut-pilot
+method: coconut
+train_path: data/coconut/train_full.json
+val_path: data/coconut/valid_full.json
+model_id: openai-community/gpt2
+save_path: checkpoints
+
+c_thought: 2
+epochs_per_stage: 1
+max_latent_stage: 3
+pad_latent_to_max: true
+
+seed: 0
+num_epochs: 5
+batch_size_training: 32
+gradient_accumulation_steps: 4
+lr: 0.0001
+weight_decay: 0.01
+reset_optimizer: true
+precision: bf16
+
+max_new_tokens: 64
+val_gen_from_epoch: 5
+save_only_improve: false
+save_dtype: float32
+
+load_best_from: gsm-cot-pilot
+load_from_cot: true
+resume: 1
+
+max_train_examples: 2000
+max_val_examples: 20
+num_workers: 1
+log_every: 10

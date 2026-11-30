@@ -25,6 +25,7 @@ import json
 import os
 import random
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -276,10 +277,36 @@ def read_log(run_dir: str | Path) -> dict[int, dict]:
     return {r["epoch"]: r for r in records}
 
 
+def best_checkpoint(run_dir: str | Path) -> tuple[int, Path]:
+    """A finished run's best epoch (counting from 1) and its checkpoint: the highest strict validation accuracy among
+    the final-stage epochs, ties to the earlier epoch (the rule of John's evaluate.py)."""
+    run_dir = Path(run_dir)
+    config_path = run_dir / "config.yaml"
+    if not config_path.exists():
+        raise FileNotFoundError(f"no run in {run_dir}: train it first")
+    num_epochs = yaml.safe_load(config_path.read_text())["num_epochs"]
+    log = read_log(run_dir)
+    if max(log, default=0) < num_epochs:
+        raise RuntimeError(f"{run_dir} has finished {max(log, default=0)} of {num_epochs} epochs: let it finish first")
+
+    candidates = {e: r["val_accuracy"] for e, r in log.items() if r["final_stage"] and r["val_accuracy"] is not None}
+    if not candidates:
+        raise RuntimeError(f"{run_dir} has no validation accuracy for any final-stage epoch")
+    epoch = max(sorted(candidates), key=lambda e: candidates[e])  # max keeps the first of ties
+    path = run_dir / f"checkpoint_{epoch}"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} (the best epoch, validation accuracy {candidates[epoch]}) was not saved")
+    return epoch, path
+
+
 def train(cfg: TrainConfig, device: torch.device | str = "auto") -> Path:
     """Train the run `cfg` describes, continuing it if its folder already has a resume state. Returns the run
     folder."""
     device = pick_device(device) if isinstance(device, str) else device
+    if cfg.load_best_from:
+        epoch, path = best_checkpoint(Path(cfg.save_path) / cfg.load_best_from)
+        print(f"Starting from {cfg.load_best_from}'s best epoch, {epoch}", flush=True)
+        cfg = replace(cfg, load_model_path=str(path))
     run_dir = cfg.run_dir
     run_dir.mkdir(parents=True, exist_ok=True)
 

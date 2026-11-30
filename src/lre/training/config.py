@@ -84,6 +84,7 @@ class TrainConfig:
 
     # Starting point
     load_model_path: str | None = None  # weights to start from (e.g. the best CoT checkpoint for COCONUT)
+    load_best_from: str | None = None  # a finished run in save_path: start from its best checkpoint (sets load_model_path)
     load_from_cot: bool = False  # the weights come from a CoT run: initialize the thought tokens
     resume: int = 0  # skip this many epochs (COCONUT skips the stage the CoT model already trained)
 
@@ -107,6 +108,8 @@ class TrainConfig:
             raise ValueError(f"c_thought and max_latent_stage must be 0 for method {self.method!r}")
         if self.epochs_per_stage < 1 or self.gradient_accumulation_steps < 1:
             raise ValueError("epochs_per_stage and gradient_accumulation_steps must be at least 1")
+        if self.load_best_from and not (self.method == "coconut" and self.load_from_cot):
+            raise ValueError("load_best_from is for COCONUT runs that start from a CoT run: set load_from_cot: true")
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "TrainConfig":
