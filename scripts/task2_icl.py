@@ -1,0 +1,49 @@
+"""
+Task 2, in-context learning: accuracy on the easier MATH problems with different numbers of in-context examples, of the
+models trained on all of GSM8k-Aug.
+
+    python scripts/task2_icl.py --suite full --shots 0 1 2 4
+
+Reads outputs/gsm-{cot,no-cot,coconut}-<suite>/math-<shots>shot/ (made by scripts/predict.py) and writes
+results/<suite>/task2_icl.csv: accuracy per method and number of examples, over all problems and by MATH level.
+"""
+
+import argparse
+from pathlib import Path
+
+import pandas as pd
+
+from lre.evaluation import accuracy_row, load_predictions, output_dir
+
+METHODS = ["cot", "no-cot", "coconut"]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--suite", default="full", help="full, easy or pilot")
+    parser.add_argument("--shots", type=int, nargs="+", default=[0, 1, 2, 4])
+    parser.add_argument("--outputs", type=Path, default=Path("outputs"))
+    parser.add_argument("--results", type=Path, default=Path("results"))
+    args = parser.parse_args()
+
+    rows = []
+    for method in METHODS:
+        for shots in args.shots:
+            df = load_predictions(output_dir(args.outputs, f"gsm-{method}-{args.suite}", "math", shots))
+            rows.append({"method": method, "shots": shots, "level": "all"} | accuracy_row(df))
+            for level, part in df.groupby("level"):
+                rows.append({"method": method, "shots": shots, "level": str(level)} | accuracy_row(part))
+
+    table = pd.DataFrame(rows)
+    path = args.results / args.suite / "task2_icl.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(path, index=False)
+
+    overall = table[table["level"] == "all"]
+    print("Strict accuracy by number of in-context examples:")
+    print(overall.pivot_table(index="method", columns="shots", values="acc_strict", sort=False).round(3))
+    print(f"Wrote {path}")
+
+
+if __name__ == "__main__":
+    main()
