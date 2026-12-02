@@ -70,6 +70,14 @@ def test_predict_one(runs, name):
         assert np.allclose(states["last_thought"][-1], hidden[len(prompt) - 2].numpy(), atol=1e-4)
 
 
+def test_few_shot_steps():
+    demos = [RECORDS[3]]
+    with_steps = few_shot_prefix(RECORDS[0], demos, 1, steps=True)
+    without = few_shot_prefix(RECORDS[0], demos, 1)
+    assert "<<3+2=5>>\n### 5\n\n" in with_steps
+    assert "<<3+2=5>>" not in without and "### 5\n\n" in without
+
+
 class Scripted(torch.nn.Module):
     """A model whose answer is fixed, so the saved positions can be checked exactly."""
 

@@ -3,8 +3,9 @@ Run a finished training run's best checkpoint on one set of problems and save it
 
     python scripts/predict.py gsm-cot-easy --data e2h
     python scripts/predict.py gsm-cot-full --data math --shots 4
+    python scripts/predict.py gsm-cot-full --data e2h --shots 4
 
-Writes outputs/<run>/<data>/ (for MATH, outputs/<run>/math-<shots>shot/):
+Writes outputs/<run>/<data>/ (with examples, or for MATH, outputs/<run>/<data>-<shots>shot/):
 
     predictions.jsonl  one line per problem: the answer, correct or not, the model's probability of it, ...
     hidden.npz         hidden states (problems, layers, width) per position (see lre/evaluation/predict.py)
@@ -19,9 +20,10 @@ from pathlib import Path
 
 import numpy as np
 
-from lre.evaluation import load_run, make_prompts, output_dir, predict_one
+from lre.evaluation import few_shot_prefix, load_run, make_prompts, output_dir, predict_one
 from lre.training.loop import best_checkpoint, pick_device
 
+MAX_EXAMPLE_TOKENS = 128  # as for the MATH examples
 DATA_FILES = {"e2h": "e2h_gsm8k.json", "calibration": "calibration.json", "math": "math.json"}
 
 
@@ -29,7 +31,9 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("run", help="a run in --checkpoints, e.g. gsm-cot-easy")
     parser.add_argument("--data", choices=sorted(DATA_FILES), required=True)
-    parser.add_argument("--shots", type=int, default=0, help="in-context examples (MATH only)")
+    # MATH's examples show only the answer. E2H's are held-out GSM8k-Aug problems: with the steps for CoT, only the
+    # answer for No-CoT and COCONUT, as each was trained
+    parser.add_argument("--shots", type=int, default=0, help="in-context examples (MATH and E2H)")
     # 128, not training's 64: the 7- and 8-step problems' written steps don't all fit in 64
     parser.add_argument("--max-new-tokens", type=int, default=128)
     parser.add_argument("--limit", type=int, default=None, help="only the first N problems (quick tests)")
@@ -58,8 +62,9 @@ def check_held_out(records: list[dict], cfg) -> None:
 
 def main() -> None:
     args = parse_args()
-    if args.shots and args.data != "math":
-        raise SystemExit("--shots is for --data math")
+    if args.shots and args.data not in ("math", "e2h"):
+        raise SystemExit("--shots is for --data math or e2h")
+    e2h_examples = args.data == "e2h" and args.shots > 0
 
     folder = output_dir(args.out_dir, args.run, args.data, args.shots)
     best_epoch, checkpoint = best_checkpoint(args.checkpoints / args.run)
@@ -68,6 +73,8 @@ def main() -> None:
         "scoring": "first answer",  # older outputs, which scored the last "###", are refused
         "shots": args.shots, "max_new_tokens": args.max_new_tokens, "limit": args.limit, "seed": args.seed,
     }
+    if e2h_examples:
+        settings["examples"] = "calibration"
     meta_path = folder / "meta.json"
     if meta_path.exists():
         if json.loads(meta_path.read_text()) != settings:
@@ -76,13 +83,22 @@ def main() -> None:
         return
 
     records = read_json(args.data_dir / DATA_FILES[args.data])[:args.limit]
-    demos = read_json(args.data_dir / "math_demos.json") if args.shots else None
+    demos = None
+    if e2h_examples:
+        demos = read_json(args.data_dir / "calibration.json")
+    elif args.shots:
+        demos = read_json(args.data_dir / "math_demos.json")
 
     device = pick_device(args.device)
     cfg, epoch, model, tokenizer, tokens = load_run(args.checkpoints / args.run, device)
     if args.data == "calibration":
         check_held_out(records, cfg)
-    prompts = make_prompts(records, cfg, epoch, tokenizer, tokens, demos, args.shots, args.seed)
+    if e2h_examples:
+        # Only short examples. The steps always count, so that every model gets the same ones
+        demos = [d for d in demos
+                 if len(tokenizer.encode(few_shot_prefix(d, [d], 1, steps=True))) <= MAX_EXAMPLE_TOKENS]
+    with_steps = e2h_examples and cfg.method == "cot"
+    prompts = make_prompts(records, cfg, epoch, tokenizer, tokens, demos, args.shots, args.seed, with_steps)
     print(f"{args.run} (epoch {epoch}) on {len(records):,} {args.data} problems, {args.shots} shots, {device}", flush=True)
 
     rows, states = [], {}

@@ -10,8 +10,8 @@ from lre.metrics import wilson_interval
 
 
 def output_dir(root: str | Path, run: str, data: str, shots: int = 0) -> Path:
-    """outputs/<run>/e2h, outputs/<run>/calibration, outputs/<run>/math-4shot, ..."""
-    return Path(root) / run / (f"math-{shots}shot" if data == "math" else data)
+    """outputs/<run>/e2h, outputs/<run>/calibration, outputs/<run>/math-4shot, outputs/<run>/e2h-4shot, ..."""
+    return Path(root) / run / (f"{data}-{shots}shot" if data == "math" or shots else data)
 
 
 def load_predictions(folder: str | Path) -> pd.DataFrame:

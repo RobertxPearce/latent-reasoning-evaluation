@@ -41,8 +41,8 @@ def load_run(run_dir: str | Path, device: torch.device):
     return cfg, epoch, model.to(device).eval(), tokenizer, tokens
 
 
-def few_shot_prefix(record: dict, demos: list[dict], shots: int, seed: int = 0) -> str:
-    """`shots` in-context examples (question and answer, no reasoning) to put before the problem.
+def few_shot_prefix(record: dict, demos: list[dict], shots: int, seed: int = 0, steps: bool = False) -> str:
+    """`shots` in-context examples (question and answer, and the steps if `steps`) to put before the problem.
 
     They are drawn at random for each problem, the same ones for every model, and nested: the 2-shot prompt holds
     the 1-shot prompt's example plus one more, so accuracy at different shots is compared on related prompts.
@@ -50,16 +50,21 @@ def few_shot_prefix(record: dict, demos: list[dict], shots: int, seed: int = 0) 
     if shots > len(demos):
         raise ValueError(f"{shots} examples asked for, only {len(demos)} available")
     order = random.Random(f"{seed}-{record['id']}").sample(range(len(demos)), len(demos))
-    return "".join(f"{demos[i]['question']}\n### {demos[i]['answer']}\n\n" for i in order[:shots])
+    text = ""
+    for i in order[:shots]:
+        written = "".join(step + "\n" for step in demos[i]["steps"]) if steps else ""
+        text += f"{demos[i]['question']}\n{written}### {demos[i]['answer']}\n\n"
+    return text
 
 
-def make_prompts(records, cfg, epoch, tokenizer, tokens, demos=None, shots=0, seed=0) -> list[list[int]]:
+def make_prompts(records, cfg, epoch, tokenizer, tokens, demos=None, shots=0, seed=0, steps=False) -> list[list[int]]:
     """Each problem's prompt: the in-context examples, the question and, for COCONUT, the thoughts (the number that
-    `epoch` was trained with). The examples hold no thoughts: `Coconut` takes one block of thoughts per prompt."""
+    `epoch` was trained with). The examples hold no thoughts: `Coconut` takes one block of thoughts per prompt. With
+    `steps`, each example shows its solution steps too."""
     rows = build_prompts(tokenize_records(records, tokenizer), cfg.stage(epoch - 1), tokens, **prompt_settings(cfg))
     prompts = [row["input_ids"] for row in rows]
     if shots:
-        prefixes = [tokenizer.encode(few_shot_prefix(r, demos, shots, seed)) for r in records]
+        prefixes = [tokenizer.encode(few_shot_prefix(r, demos, shots, seed, steps)) for r in records]
         prompts = [prefix + prompt for prefix, prompt in zip(prefixes, prompts)]
     return prompts
 
