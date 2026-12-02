@@ -1,8 +1,11 @@
-# Large Data
+# Run Files (results/ is kept in git: only small tables)
 data/*
 checkpoints/*
 outputs/*
 logs/*
+results/pilot/
+
+# Large Files
 *.safetensors
 *.bin
 *.pt
