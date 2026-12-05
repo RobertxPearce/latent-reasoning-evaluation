@@ -388,7 +388,9 @@ def train(cfg: TrainConfig, device: torch.device | str = "auto") -> Path:
                                 num_workers=cfg.num_workers)
 
         print(f"[epoch {epoch + 1}] stage {stage}, {len(train_loader):,} batches", flush=True)
+        train_start = time.time()
         train_loss = train_one_epoch(model, train_loader, optimizer, cfg, device, epoch)
+        train_seconds = time.time() - train_start
 
         checkpoint = run_dir / f"checkpoint_{epoch + 1}"
         saved_checkpoint = False
@@ -396,6 +398,7 @@ def train(cfg: TrainConfig, device: torch.device | str = "auto") -> Path:
             save_atomic(to_save_dtype(model.state_dict(), cfg), checkpoint)
             saved_checkpoint = True
 
+        val_start = time.time()
         val_loss = validation_loss(model, val_loader, cfg, device)
 
         record = {
@@ -426,6 +429,10 @@ def train(cfg: TrainConfig, device: torch.device | str = "auto") -> Path:
 
         record["checkpoint_saved"] = saved_checkpoint
         record["seconds"] = round(time.time() - epoch_start, 1)
+        # For run/lambda/estimate.py: training (batches only, without saving) and validation (loss and answers)
+        record["train_seconds"] = round(train_seconds, 1)
+        record["val_seconds"] = round(time.time() - val_start, 1)
+        record["n_batches"] = len(train_loader)
         if device.type == "cuda":
             record["peak_gpu_gb"] = round(torch.cuda.max_memory_allocated() / 2**30, 2)
 

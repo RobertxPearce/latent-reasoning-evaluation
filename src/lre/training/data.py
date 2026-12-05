@@ -75,6 +75,7 @@ def add_latent_tokens(tokenizer: PreTrainedTokenizerBase) -> LatentTokens:
     the IDs and matches John's run.py.
     """
     tokenizer.pad_token = tokenizer.eos_token
+    tokenizer.padding_side = "right"  # `Collator` pads on the right; GPT-2 already does, some Llama tokenizers don't
     tokenizer.add_tokens(START_LATENT)
     tokenizer.add_tokens(END_LATENT)
     tokenizer.add_tokens(LATENT)
