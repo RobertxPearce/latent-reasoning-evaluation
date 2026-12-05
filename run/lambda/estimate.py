@@ -3,13 +3,15 @@
     python run/lambda/estimate.py                 # after python run/lambda/pilot_llama.py
     python run/lambda/estimate.py --price 2.59    # the $ per hour of the GPU the pilot ran on
 
-Assumes the full Llama runs use the schedule of configs/full/ (epochs, curriculum, validation) on all of GSM8k-Aug, and
-that task 2 then tests each model on MATH and on E2H-GSM8K with every number of examples in SHOTS (run/slurm/config.sh).
+Assumes the full Llama runs use the schedule of configs/full-llama/ (epochs, curriculum, validation) on all of
+GSM8k-Aug, and that task 2 then tests each model on MATH and on E2H-GSM8K with every number of examples in SHOTS
+(run/slurm/config.sh), as run/lambda/task2_llama.py does.
 
-Training: each epoch's measured seconds per batch (the pilot's last epoch at the same curriculum stage) times the
-number of full batches, plus validation scaled by the number of validation problems, plus building the epoch's data
-and saving checkpoints (the pilot's measured time, not scaled: a small underestimate). Testing: the pilot's seconds per problem, which include loading the model, so
-that part is an overestimate. Only valid for the GPU the pilot ran on.
+Training: each epoch's measured training time (the pilot's last epoch at the same curriculum stage) times the ratio of
+full to pilot problems, plus validation scaled by the number of validation problems, plus building the epoch's data
+and saving checkpoints (the pilot's measured time, not scaled: a small underestimate). Testing: the pilot's seconds
+per problem, which include loading the model, so that part is an overestimate. Only valid for the GPU the pilot ran
+on, and best when the pilot and the full runs have the same batch size.
 """
 
 import argparse
@@ -28,6 +30,7 @@ from lre.training.config import TrainConfig  # noqa: E402
 from lre.training.loop import read_log  # noqa: E402
 
 PILOT_SUITE = "pilot-llama"
+FULL_SUITE = "full-llama"
 STEP_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)  (\S+)(.*)$")
 TEST_FILES = {"math": "data/math.json", "e2h": "data/e2h_gsm8k.json"}
 
@@ -44,7 +47,7 @@ def stage_key(cfg: TrainConfig, stage: int) -> int:
 def training_hours(method: str) -> tuple[float, float]:
     """(hours to train the full model, the pilot's peak GPU memory in GB)."""
     pilot_cfg = TrainConfig.from_yaml(REPO_ROOT / f"configs/{PILOT_SUITE}/gsm-{method}.yaml")
-    full_cfg = TrainConfig.from_yaml(REPO_ROOT / f"configs/full/gsm-{method}.yaml")
+    full_cfg = TrainConfig.from_yaml(REPO_ROOT / f"configs/{FULL_SUITE}/gsm-{method}.yaml")
     log = read_log(REPO_ROOT / pilot_cfg.save_path / pilot_cfg.name)
     if not log or "train_seconds" not in log[max(log)]:
         raise SystemExit(f"no timings for {pilot_cfg.name}: run python run/lambda/pilot_llama.py first")
@@ -55,7 +58,11 @@ def training_hours(method: str) -> tuple[float, float]:
     n_val_pilot = n_records(pilot_cfg.val_path)
     if pilot_cfg.max_val_examples is not None:
         n_val_pilot = min(n_val_pilot, pilot_cfg.max_val_examples)
-    full_batches = math.ceil(n_records(full_cfg.train_path) / full_cfg.batch_size_training)
+    if pilot_cfg.batch_size_training != full_cfg.batch_size_training:
+        print(f"Warning: {method}'s pilot batch size isn't the full run's: the estimate is rougher")
+    # Scaled by problems, so that it still holds roughly when the batch sizes differ
+    pilot_problems = min(n_records(pilot_cfg.train_path), pilot_cfg.max_train_examples or math.inf)
+    train_scale = n_records(full_cfg.train_path) / pilot_problems
     val_scale = n_records(full_cfg.val_path) / n_val_pilot
 
     seconds = 0.0
@@ -65,7 +72,7 @@ def training_hours(method: str) -> tuple[float, float]:
             raise SystemExit(f"the pilot of {method} has no epoch at stage {key}")
         r = measured[key]
         other = r["seconds"] - r["train_seconds"] - r["val_seconds"]  # building the epoch's data, saving checkpoints
-        seconds += r["train_seconds"] / r["n_batches"] * full_batches + r["val_seconds"] * val_scale + other
+        seconds += r["train_seconds"] * train_scale + r["val_seconds"] * val_scale + other
     peak = max((r.get("peak_gpu_gb") or 0) for r in log.values())
     return seconds / 3600, peak
 

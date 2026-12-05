@@ -5,7 +5,7 @@ name: gsm-cot-easy
 method: cot
 train_path: data/coconut/train.json
 # Easy problems only, so checkpoints are chosen without seeing hard problems. John validates on the official mixed
-# set: still to confirm with him (implementation_differences.md, section 5)
+# set: still to confirm with him (docs/implementation_differences.md, section 5)
 val_path: data/coconut/valid.json
 model_id: openai-community/gpt2
 save_path: checkpoints

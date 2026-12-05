@@ -1,6 +1,6 @@
 # Based on COCONUT's run.py (Copyright (c) Meta Platforms, Inc. and affiliates, MIT License), as changed in
 # John's version (Code/johns_coconut_implementation/run.py). The differences are listed in
-# Code/implementation_differences.md.
+# docs/implementation_differences.md.
 """
 Train one run on one GPU (or the CPU, for quick tests): `train(config)`. Run it with scripts/train.py.
 

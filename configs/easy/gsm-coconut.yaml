@@ -1,6 +1,6 @@
 # COCONUT on the easy split (1-2-step GSM8k-Aug problems). Settings from John's configs/gsm-coconut.yaml (the paper's GPT-2
 # settings), with our data files. Starts from the best checkpoint of gsm-cot-easy, which must be finished.
-# max_latent_stage: 3 is decided for the easy split (implementation_differences.md, section 13).
+# max_latent_stage: 3 is decided for the easy split (docs/implementation_differences.md, section 13).
 #   python scripts/train.py configs/easy/gsm-coconut.yaml
 name: gsm-coconut-easy
 method: coconut

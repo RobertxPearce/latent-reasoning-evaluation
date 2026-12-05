@@ -1,6 +1,6 @@
 # Based on COCONUT's dataset.py (Copyright (c) Meta Platforms, Inc. and affiliates, MIT License), as changed in
 # John's version (Code/johns_coconut_implementation/dataset.py). The differences are listed in
-# Code/implementation_differences.md.
+# docs/implementation_differences.md.
 """
 Turn the COCONUT files from `scripts/prepare_data.py` into the token sequences the models train on.
 
@@ -156,7 +156,7 @@ def build_stage(
 
     Easy-split note: at a stage above a problem's number of steps (stage 3 for a 2-step problem), every step is
     already removed but the thoughts keep growing, so the extra thoughts replace no step. See "max_latent_stage on
-    the easy split" in Code/implementation_differences.md.
+    the easy split" in docs/implementation_differences.md.
 
     - `no_cot`: drop every step and add no thoughts (No-CoT).
     - `special_markers`: put [S] and [E] around the thoughts. False for CoT, No-CoT and "without thoughts" runs.

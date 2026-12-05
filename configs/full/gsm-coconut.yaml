@@ -1,6 +1,6 @@
 # COCONUT on all of GSM8k-Aug. Settings from John's configs/gsm-coconut.yaml (the paper's GPT-2
 # settings), with our data files. Starts from the best checkpoint of gsm-cot-full, which must be finished.
-# max_latent_stage: 3 is decided for the easy split (implementation_differences.md, section 13).
+# max_latent_stage: 3 is decided for the easy split (docs/implementation_differences.md, section 13).
 #   python scripts/train.py configs/full/gsm-coconut.yaml
 name: gsm-coconut-full
 method: coconut

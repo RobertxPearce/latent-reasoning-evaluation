@@ -4,7 +4,7 @@
 name: gsm-no-cot-easy
 method: no_cot
 train_path: data/coconut/train.json
-# Easy problems only; still to confirm with John (implementation_differences.md, section 5)
+# Easy problems only; still to confirm with John (docs/implementation_differences.md, section 5)
 val_path: data/coconut/valid.json
 model_id: openai-community/gpt2
 save_path: checkpoints

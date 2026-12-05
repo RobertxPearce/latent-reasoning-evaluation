@@ -4,6 +4,7 @@ checkpoints/*
 outputs/*
 logs/*
 results/pilot/
+results/pilot-llama/
 
 # Large Files
 *.safetensors

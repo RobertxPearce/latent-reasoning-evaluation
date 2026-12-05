@@ -9,8 +9,8 @@ save_path: checkpoints
 
 seed: 0
 num_epochs: 2
-batch_size_training: 32
-gradient_accumulation_steps: 4
+batch_size_training: 16
+gradient_accumulation_steps: 8  # 16 x 8 = 128 per step, as 32 x 4; 32 runs out of memory on an A100 40 GB
 lr: 0.0001
 weight_decay: 0.01
 reset_optimizer: false

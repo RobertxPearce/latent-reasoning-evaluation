@@ -62,7 +62,7 @@ class TrainConfig:
     # Curriculum (COCONUT only; CoT and No-CoT stay at stage 0)
     c_thought: int = 0  # thoughts per replaced step
     epochs_per_stage: int = 1
-    max_latent_stage: int = 0  # see implementation_differences.md, section 13
+    max_latent_stage: int = 0  # see docs/implementation_differences.md, section 13
     pad_latent_to_max: bool = True
     uniform_prob: float = 0.0
 
@@ -142,7 +142,7 @@ class TrainConfig:
         """True once every step is replaced and the number of thoughts no longer changes.
 
         Defined from the settings alone, not from the training data's step counts as John's evaluate.py does (see
-        implementation_differences.md, section 13). Every CoT and No-CoT epoch is final.
+        docs/implementation_differences.md, section 13). Every CoT and No-CoT epoch is final.
         """
         return self.method != "coconut" or stage > self.max_latent_stage
 
