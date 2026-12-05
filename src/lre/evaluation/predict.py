@@ -60,12 +60,19 @@ def few_shot_prefix(record: dict, demos: list[dict], shots: int, seed: int = 0, 
 def make_prompts(records, cfg, epoch, tokenizer, tokens, demos=None, shots=0, seed=0, steps=False) -> list[list[int]]:
     """Each problem's prompt: the in-context examples, the question and, for COCONUT, the thoughts (the number that
     `epoch` was trained with). The examples hold no thoughts: `Coconut` takes one block of thoughts per prompt. With
-    `steps`, each example shows its solution steps too."""
+    `steps`, each example shows its solution steps too.
+
+    The tokens a tokenizer puts at the start of every encoding (Llama's <|begin_of_text|>; none for GPT-2) appear
+    once, at the very start, as in training: the examples go between them and the question."""
     rows = build_prompts(tokenize_records(records, tokenizer), cfg.stage(epoch - 1), tokens, **prompt_settings(cfg))
     prompts = [row["input_ids"] for row in rows]
     if shots:
-        prefixes = [tokenizer.encode(few_shot_prefix(r, demos, shots, seed, steps)) for r in records]
-        prompts = [prefix + prompt for prefix, prompt in zip(prefixes, prompts)]
+        lead = tokenizer.encode("", add_special_tokens=True)
+        if any(prompt[:len(lead)] != lead for prompt in prompts):
+            raise ValueError(f"expected every prompt to start with the tokenizer's start tokens {lead}")
+        prefixes = [tokenizer.encode(few_shot_prefix(r, demos, shots, seed, steps), add_special_tokens=False)
+                    for r in records]
+        prompts = [lead + prefix + prompt[len(lead):] for prefix, prompt in zip(prefixes, prompts)]
     return prompts
 
 

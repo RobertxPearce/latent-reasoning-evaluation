@@ -17,6 +17,7 @@ from lre.data import boxed_number
 from lre.evaluation import cross_val_confidence, few_shot_prefix, find_answer, fit_probe, load_run, make_prompts, predict_one
 from lre.metrics import auroc, brier, ece, wilson_interval
 from lre.training.config import TrainConfig
+from lre.training.data import add_latent_tokens
 from lre.training.loop import best_checkpoint, train
 
 REPO = Path(__file__).resolve().parents[1]
@@ -76,6 +77,26 @@ def test_few_shot_steps():
     without = few_shot_prefix(RECORDS[0], demos, 1)
     assert "<<3+2=5>>\n### 5\n\n" in with_steps
     assert "<<3+2=5>>" not in without and "### 5\n\n" in without
+
+
+@pytest.mark.parametrize("method", ["cot", "coconut"])
+@pytest.mark.parametrize("adds_start_token", [False, True])
+def test_few_shot_prompt_has_one_start_token(method, adds_start_token):
+    """A tokenizer that starts every encoding with a token (Llama's <|begin_of_text|>) gets it once, at the start of
+    the prompt, not again between the examples and the question. GPT-2 adds none: its prompts are unchanged."""
+    # The slow GPT-2 tokenizer can add a start token (id 50256), like Llama's
+    tokenizer = AutoTokenizer.from_pretrained("openai-community/gpt2", use_fast=False, add_bos_token=adds_start_token)
+    tokens = add_latent_tokens(tokenizer)
+    extra = dict(c_thought=1, max_latent_stage=1) if method == "coconut" else {}
+    cfg = TrainConfig(name="x", method=method, train_path="t.json", val_path="v.json", **extra)
+    prompt = make_prompts(RECORDS[:1], cfg, 2, tokenizer, tokens, DEMOS, shots=2)[0]
+
+    start = [tokenizer.bos_token_id] if adds_start_token else []
+    examples = tokenizer.encode(few_shot_prefix(RECORDS[0], DEMOS, 2), add_special_tokens=False)
+    question = tokenizer.encode(RECORDS[0]["question"] + "\n", add_special_tokens=False)
+    thoughts = [tokens.start_id, tokens.latent_id, tokens.end_id] if method == "coconut" else []
+    assert prompt == start + examples + question + thoughts
+    assert prompt.count(tokenizer.bos_token_id) == len(start)
 
 
 class Scripted(torch.nn.Module):

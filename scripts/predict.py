@@ -96,7 +96,8 @@ def main() -> None:
     if e2h_examples:
         # Only short examples. The steps always count, so that every model gets the same ones
         demos = [d for d in demos
-                 if len(tokenizer.encode(few_shot_prefix(d, [d], 1, steps=True))) <= MAX_EXAMPLE_TOKENS]
+                 if len(tokenizer.encode(few_shot_prefix(d, [d], 1, steps=True), add_special_tokens=False))
+                 <= MAX_EXAMPLE_TOKENS]
     with_steps = e2h_examples and cfg.method == "cot"
     prompts = make_prompts(records, cfg, epoch, tokenizer, tokens, demos, args.shots, args.seed, with_steps)
     print(f"{args.run} (epoch {epoch}) on {len(records):,} {args.data} problems, {args.shots} shots, {device}", flush=True)
