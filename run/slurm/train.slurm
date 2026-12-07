@@ -2,7 +2,7 @@
 #SBATCH --signal=B:USR1@180
 #SBATCH --requeue
 #SBATCH --open-mode=append
-# Train one run:  sbatch run/slurm/train.slurm configs/easy/gsm-cot.yaml   (submit.sh does this with the right flags)
+# Train one run:  sbatch run/slurm/train.slurm configs/easy-gpt2/gsm-cot.yaml   (submit.sh does this with the right flags)
 #
 # Three minutes before the time limit Slurm sends USR1: the job stops Python and puts itself back in the queue, under
 # the same job ID, so jobs that wait for it keep waiting. Training continues after the last finished epoch.

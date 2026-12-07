@@ -2,7 +2,7 @@
 Task 2, in-context learning: accuracy on the easier MATH problems with different numbers of in-context examples, of the
 models trained on all of GSM8k-Aug.
 
-    python scripts/task2_icl.py --suite full --shots 0 1 2 4
+    python scripts/task2_icl.py --suite full-gpt2 --shots 0 1 2 4
 
 Reads outputs/gsm-{cot,no-cot,coconut}-<suite>/math-<shots>shot/ (made by scripts/predict.py) and writes
 results/<suite>/task2_icl.csv: accuracy per method and number of examples, over all problems and by MATH level.
@@ -23,7 +23,7 @@ METHODS = ["cot", "no-cot", "coconut"]
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--suite", default="full", help="full, easy or pilot")
+    parser.add_argument("--suite", default="full-gpt2", help="a suite: easy-gpt2, full-gpt2, full-llama-3.2-1b, ... (configs/<suite>/)")
     parser.add_argument("--shots", type=int, nargs="+", default=[0, 1, 2, 4])
     parser.add_argument("--data", choices=["math", "e2h"], default="math")
     parser.add_argument("--outputs", type=Path, default=Path("outputs"))

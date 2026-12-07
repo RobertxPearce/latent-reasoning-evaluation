@@ -4,7 +4,7 @@
 [ -f run/slurm/common.sh ] || { echo "run this from the repo root"; exit 1; }
 source run/slurm/common.sh
 
-SUITES=${SUITES:-easy full}
+SUITES=${SUITES:-easy-gpt2 full-gpt2}
 LIMIT=${LIMIT:-}   # only the first N problems (the pilot)
 
 for suite in $SUITES; do
@@ -19,10 +19,10 @@ for suite in $SUITES; do
     if [ "$N_CALIBRATION" -gt 0 ]; then
         fit="--fit-on calibration"
         # The easy models' probe is fit on the lengths they were trained on, then tested on longer problems
-        if [ "$suite" = easy ]; then fit="$fit --fit-max-steps 2"; fi
+        if [[ "$suite" == easy-* ]]; then fit="$fit --fit-max-steps 2"; fi
     fi
     # Task 2's MATH outputs exist for the full models only (and the pilot's)
     math=""
-    if [ "$suite" != easy ]; then math="--shots $SHOTS"; fi
+    if [[ "$suite" != easy-* ]]; then math="--shots $SHOTS"; fi
     python scripts/task3_calibration.py --suite "$suite" $fit $math
 done

@@ -6,10 +6,10 @@
 source run/slurm/common.sh
 
 for method in cot no-cot coconut; do
-    python scripts/train.py "configs/pilot/gsm-$method.yaml"
+    python scripts/train.py "configs/pilot-gpt2/gsm-$method.yaml"
 done
 export LIMIT=${LIMIT:-30}
-SUITE=pilot bash run/slurm/task1_generalization.slurm
-SUITE=pilot bash run/slurm/task2_icl.slurm
-SUITES=pilot bash run/slurm/task3_calibration.slurm
+SUITE=pilot-gpt2 bash run/slurm/task1_generalization.slurm
+SUITE=pilot-gpt2 bash run/slurm/task2_icl.slurm
+SUITES=pilot-gpt2 bash run/slurm/task3_calibration.slurm
 echo "PILOT OK"

@@ -1,7 +1,7 @@
 """
 Task 1, easy-to-hard generalization: accuracy on E2H-GSM8K of the models trained on 1-2-step problems.
 
-    python scripts/task1_generalization.py --suite easy
+    python scripts/task1_generalization.py --suite easy-gpt2
 
 Reads outputs/gsm-{cot,no-cot,coconut}-<suite>/e2h/ (made by scripts/predict.py) and writes
 results/<suite>/task1_generalization.csv: accuracy over all problems, by number of steps, for trained-on lengths (1-2
@@ -38,7 +38,7 @@ def groups(df: pd.DataFrame, max_easy_steps: int) -> list[tuple[str, str, pd.Dat
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--suite", default="easy", help="easy, full or pilot")
+    parser.add_argument("--suite", default="easy-gpt2", help="a suite: easy-gpt2, full-gpt2, full-llama-3.2-1b, ... (configs/<suite>/)")
     parser.add_argument("--max-easy-steps", type=int, default=2, help="most steps in the easy training problems")
     parser.add_argument("--outputs", type=Path, default=Path("outputs"))
     parser.add_argument("--results", type=Path, default=Path("results"))

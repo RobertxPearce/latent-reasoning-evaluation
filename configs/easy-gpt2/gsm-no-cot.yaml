@@ -1,7 +1,7 @@
 # No-CoT on the easy split: the question, then the answer directly. Settings from John's configs/gsm-no-cot.yaml
 # (gsm-cot's settings), with our data files.
-#   python scripts/train.py configs/easy/gsm-no-cot.yaml
-name: gsm-no-cot-easy
+#   python scripts/train.py configs/easy-gpt2/gsm-no-cot.yaml
+name: gsm-no-cot-easy-gpt2
 method: no_cot
 train_path: data/coconut/train.json
 # Easy problems only; still to confirm with John (docs/implementation_differences.md, section 5)

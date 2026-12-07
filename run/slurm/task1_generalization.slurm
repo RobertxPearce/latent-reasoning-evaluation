@@ -4,7 +4,7 @@
 [ -f run/slurm/common.sh ] || { echo "run this from the repo root"; exit 1; }
 source run/slurm/common.sh
 
-SUITE=${SUITE:-easy}
+SUITE=${SUITE:-easy-gpt2}
 LIMIT=${LIMIT:-}   # only the first N problems (the pilot)
 
 for method in cot no-cot coconut; do

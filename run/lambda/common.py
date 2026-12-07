@@ -31,7 +31,7 @@ SHOTS = setting("SHOTS").split()
 
 @contextmanager
 def job(name: str, offline: bool = True, gpu: bool = True):
-    """Gives a function that runs one Python file: run("scripts/train.py", "configs/easy/gsm-cot.yaml").
+    """Gives a function that runs one Python file: run("scripts/train.py", "configs/easy-gpt2/gsm-cot.yaml").
 
     Everything is shown on the screen and added to logs/<name>.log. The first step that fails stops the job. Prints
     "<NAME> OK" at the end, only if every step worked. Only one job can run at a time: two would write to the same
@@ -114,13 +114,13 @@ def train(run, suite: str) -> None:
         run("scripts/train.py", f"configs/{suite}/gsm-{method}.yaml")
 
 
-def task1(run, suite: str = "easy", limit: int | None = None) -> None:
+def task1(run, suite: str = "easy-gpt2", limit: int | None = None) -> None:
     for method in METHODS:
         run("scripts/predict.py", f"gsm-{method}-{suite}", "--data", "e2h", *limit_args(limit))
     run("scripts/task1_generalization.py", "--suite", suite)
 
 
-def task2(run, suite: str = "full", limit: int | None = None) -> None:
+def task2(run, suite: str = "full-gpt2", limit: int | None = None) -> None:
     for method in METHODS:
         for shots in SHOTS:
             run("scripts/predict.py", f"gsm-{method}-{suite}", "--data", "math", "--shots", shots, *limit_args(limit))
@@ -134,9 +134,9 @@ def task3(run, suite: str, limit: int | None = None) -> None:
             run("scripts/predict.py", f"gsm-{method}-{suite}", "--data", "calibration", *limit_args(limit))
 
     fit = ["--fit-on", "calibration" if N_CALIBRATION > 0 else "cv"]
-    if N_CALIBRATION > 0 and suite == "easy":
+    if N_CALIBRATION > 0 and suite.startswith("easy-"):
         # The easy models' probe is fit on the lengths they were trained on, then tested on longer problems
         fit += ["--fit-max-steps", 2]
     # Task 2's MATH outputs exist for the full models only (and the pilot's)
-    math = [] if suite == "easy" else ["--shots", *SHOTS]
+    math = [] if suite.startswith("easy-") else ["--shots", *SHOTS]
     run("scripts/task3_calibration.py", "--suite", suite, *fit, *math)

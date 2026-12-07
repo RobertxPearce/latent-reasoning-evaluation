@@ -1,8 +1,8 @@
 """
 Task 3, calibration: how well a probe on the final reasoning state knows whether the answer is correct.
 
-    python scripts/task3_calibration.py --suite easy
-    python scripts/task3_calibration.py --suite full --shots 0 1 2 4
+    python scripts/task3_calibration.py --suite easy-gpt2
+    python scripts/task3_calibration.py --suite full-gpt2 --shots 0 1 2 4
 
 For each method, two confidences are measured on E2H and (with --shots) on MATH:
 
@@ -63,7 +63,7 @@ def groups(df: pd.DataFrame, max_easy_steps: int) -> list[tuple[str, np.ndarray]
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--suite", required=True, help="easy, full or pilot")
+    parser.add_argument("--suite", required=True, help="a suite: easy-gpt2, full-gpt2, full-llama-3.2-1b, ... (configs/<suite>/)")
     parser.add_argument("--fit-on", choices=["cv", "calibration"], default="cv")
     parser.add_argument("--fit-max-steps", type=int, default=None, help="calibration problems with at most this many steps")
     parser.add_argument("--shots", type=int, nargs="*", default=[], help="also measure on MATH with these many examples")

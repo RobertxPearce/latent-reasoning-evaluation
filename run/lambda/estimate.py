@@ -3,7 +3,7 @@
     python run/lambda/estimate.py                 # after python run/lambda/pilot_llama.py
     python run/lambda/estimate.py --price 2.59    # the $ per hour of the GPU the pilot ran on
 
-Assumes the full Llama runs use the schedule of configs/full-llama/ (epochs, curriculum, validation) on all of
+Assumes the full Llama runs use the schedule of configs/full-llama-3.2-1b/ (epochs, curriculum, validation) on all of
 GSM8k-Aug, and that task 2 then tests each model on MATH and on E2H-GSM8K with every number of examples in SHOTS
 (run/slurm/config.sh), as run/lambda/task2_llama.py does.
 
@@ -29,8 +29,8 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 from lre.training.config import TrainConfig  # noqa: E402
 from lre.training.loop import read_log  # noqa: E402
 
-PILOT_SUITE = "pilot-llama"
-FULL_SUITE = "full-llama"
+PILOT_SUITE = "pilot-llama-3.2-1b"
+FULL_SUITE = "full-llama-3.2-1b"
 STEP_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)  (\S+)(.*)$")
 TEST_FILES = {"math": "data/math.json", "e2h": "data/e2h_gsm8k.json"}
 
@@ -78,7 +78,7 @@ def training_hours(method: str) -> tuple[float, float]:
 
 
 def seconds_per_problem() -> dict[tuple[str, str], float]:
-    """{(method, data): seconds per problem} from the predict steps in logs/pilot-llama.log."""
+    """{(method, data): seconds per problem} from the predict steps in logs/pilot-llama-3.2-1b.log."""
     path = REPO_ROOT / f"logs/{PILOT_SUITE}.log"
     if not path.exists():
         raise SystemExit(f"{path} not found: run python run/lambda/pilot_llama.py first")

@@ -1,9 +1,9 @@
 """
 Run a finished training run's best checkpoint on one set of problems and save its answers and hidden states.
 
-    python scripts/predict.py gsm-cot-easy --data e2h
-    python scripts/predict.py gsm-cot-full --data math --shots 4
-    python scripts/predict.py gsm-cot-full --data e2h --shots 4
+    python scripts/predict.py gsm-cot-easy-gpt2 --data e2h
+    python scripts/predict.py gsm-cot-full-gpt2 --data math --shots 4
+    python scripts/predict.py gsm-cot-full-gpt2 --data e2h --shots 4
 
 Writes outputs/<run>/<data>/ (with examples, or for MATH, outputs/<run>/<data>-<shots>shot/):
 
@@ -29,7 +29,7 @@ DATA_FILES = {"e2h": "e2h_gsm8k.json", "calibration": "calibration.json", "math"
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("run", help="a run in --checkpoints, e.g. gsm-cot-easy")
+    parser.add_argument("run", help="a run in --checkpoints, e.g. gsm-cot-easy-gpt2")
     parser.add_argument("--data", choices=sorted(DATA_FILES), required=True)
     # MATH's examples show only the answer. E2H's are held-out GSM8k-Aug problems: with the steps for CoT, only the
     # answer for No-CoT and COCONUT, as each was trained

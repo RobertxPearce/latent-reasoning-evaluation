@@ -11,7 +11,7 @@ import sys
 from common import METHODS, SHOTS, job, train
 
 MODEL = "meta-llama/Llama-3.2-1B"
-SUITE = "pilot-llama"
+SUITE = "pilot-llama-3.2-1b"
 LIMIT = 30  # problems per test
 DOWNLOAD = "--download"  # this file runs itself with it, so that the download is a step like the others
 

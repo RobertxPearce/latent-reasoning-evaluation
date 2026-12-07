@@ -1,15 +1,16 @@
 """Copy one suite's finished runs from Lambda into this repo's folders and check every file. Run on the Mac, from
 anywhere:
 
-    python run/lambda/save_results.py full-llama --ip 150.136.64.243
+    python run/lambda/save_results.py full-llama-3.2-1b --ip 150.136.64.243
 
-Copies, for the suite (easy, full, full-llama, ...):
+Copies, for the suite (easy-gpt2, full-gpt2, full-llama-3.2-1b, ...):
     checkpoints/gsm-<method>-<suite>/   each model's log, config and best checkpoint (the one its answers came from)
     outputs/gsm-<method>-<suite>/       every answer file
     results/<suite>/                    the tables
     logs/                               into logs/<suite>/ (every job log on the instance)
 Add:
     --all          every checkpoint and resume state too
+    --no-weights   no checkpoints or resume states (they stay on the Lambda filesystem), when the Mac is short of space
     --ssd NAME     to an external drive (its name in Finder) instead of the repo; always every checkpoint
 
 Only reads from Lambda, and stops if a job is still running there or if Lambda's data files differ from the Mac's. If
@@ -37,12 +38,26 @@ def sha256(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def free_space(path: Path) -> int:
+    """Bytes free on path's drive. On a Mac, as Finder counts them: with the space macOS frees by itself when it's
+    needed (iCloud copies, caches), which shutil.disk_usage leaves out."""
+    if sys.platform == "darwin":
+        script = (f'ObjC.import("Foundation"); var r = Ref(); $.NSURL.fileURLWithPath({str(path)!r})'
+                  '.getResourceValueForKeyError(r, "NSURLVolumeAvailableCapacityForImportantUsageKey", null); r[0].js')
+        result = subprocess.run(["osascript", "-l", "JavaScript", "-e", script], capture_output=True, text=True)
+        if result.returncode == 0 and result.stdout.strip().isdigit():
+            return int(result.stdout.strip())
+    return shutil.disk_usage(path).free
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("suite", help="easy, full, full-llama, ...")
+    parser.add_argument("suite", help="easy-gpt2, full-gpt2, full-llama-3.2-1b, ...")
     parser.add_argument("--ip", required=True)
     parser.add_argument("--ssd", help="copy to this drive instead of the repo")
     parser.add_argument("--all", action="store_true", help="every checkpoint, not only the best ones")
+    parser.add_argument("--no-weights", action="store_true",
+                        help="no checkpoints or resume states (they stay on the Lambda filesystem): everything else")
     parser.add_argument("--key", default=os.path.expanduser("~/.ssh/macbook-lambda.pem"))
     parser.add_argument("--root", default="/lambda/nfs/lre/latent-reasoning-evaluation", help=argparse.SUPPRESS)
     parser.add_argument("--repo", type=Path, default=REPO, help=argparse.SUPPRESS)  # for tests
@@ -100,7 +115,12 @@ def main() -> None:
 
     # Only each model's best checkpoint: the one whose answers were saved
     best = {}
-    if not (args.all or args.ssd):
+    weights = lambda n: n.startswith("checkpoints/") and (Path(n).name.startswith("checkpoint_")
+                                                          or Path(n).name == "resume_state.pt")
+    if args.no_weights:
+        sizes = {n: s for n, s in sizes.items() if not weights(n)}
+        print("No checkpoints or resume states: they stay on the Lambda filesystem")
+    elif not (args.all or args.ssd):
         for line in lambda_run(f"grep -H '\"epoch\"' {' '.join(f'outputs/{r}/*/meta.json' for r in runs)}").splitlines():
             path, value = line.split(":", 1)
             best.setdefault(path.split("/")[1], set()).add(f"checkpoint_{value.split(':')[1].strip(' ,')}")
@@ -108,8 +128,7 @@ def main() -> None:
         not_found = sorted(set(runs) - set(best)) + sorted(wanted - set(sizes))
         if not_found:
             raise SystemExit(f"best checkpoints not found on Lambda: {not_found}")
-        sizes = {n: s for n, s in sizes.items() if n in wanted or not n.startswith("checkpoints/")
-                 or not (Path(n).name.startswith("checkpoint_") or Path(n).name == "resume_state.pt")}
+        sizes = {n: s for n, s in sizes.items() if n in wanted or not weights(n)}
         print("Best checkpoints:", ", ".join(sorted(w.removeprefix("checkpoints/") for w in wanted)))
 
     def place(path: str) -> Path:
@@ -117,7 +136,7 @@ def main() -> None:
         return dest / (Path("logs", args.suite, *Path(path).parts[1:]) if path.startswith("logs/") else path)
 
     to_copy = sum(s for n, s in sizes.items() if not place(n).exists() or place(n).stat().st_size != s)
-    free = shutil.disk_usage(drive).free
+    free = free_space(drive)
     print(f"{sum(sizes.values()) / 1e9:.1f} GB, {to_copy / 1e9:.1f} GB of it still to copy, {free / 1e9:.1f} GB free")
     if free - to_copy < args.spare:
         raise SystemExit(f"not enough space: {args.spare / 1e9:.0f} GB should stay free. Nothing was copied")
@@ -133,8 +152,8 @@ def main() -> None:
         target.mkdir(parents=True, exist_ok=True)
         filters = []
         run = Path(part).name
-        if part.startswith("checkpoints/") and run in best:
-            filters = [f"--include=/{c}" for c in sorted(best[run])]
+        if part.startswith("checkpoints/") and (run in best or args.no_weights):
+            filters = [f"--include=/{c}" for c in sorted(best.get(run, ()))]
             filters += ["--exclude=checkpoint_*", "--exclude=resume_state.pt"]
         print(f"Copying {part}/ to {target}", flush=True)
         copied = subprocess.run(["rsync", "-rt", "--partial", "--progress", "-e", " ".join(shell), *filters,

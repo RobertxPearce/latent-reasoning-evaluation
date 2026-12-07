@@ -206,7 +206,7 @@ def test_task3_answered_only(tmp_path):
 
     rng = np.random.default_rng(0)
     for method in task3.METHODS:
-        folder = tmp_path / "outputs" / f"gsm-{method}-easy" / "e2h"
+        folder = tmp_path / "outputs" / f"gsm-{method}-easy-gpt2" / "e2h"
         folder.mkdir(parents=True)
         with open(folder / "predictions.jsonl", "w") as f:
             for i in range(1500):
@@ -218,12 +218,12 @@ def test_task3_answered_only(tmp_path):
         np.savez(folder / "hidden.npz", pre_answer=rng.normal(size=(1500, 2, 4)).astype(np.float32))
         (folder / "meta.json").write_text("{}")
 
-    argv = ["task3", "--suite", "easy", "--outputs", str(tmp_path / "outputs"), "--results", str(tmp_path / "results")]
+    argv = ["task3", "--suite", "easy-gpt2", "--outputs", str(tmp_path / "outputs"), "--results", str(tmp_path / "results")]
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("sys.argv", argv)
         task3.main()
 
-    table = pd.read_csv(tmp_path / "results" / "easy" / "task3_calibration.csv")
+    table = pd.read_csv(tmp_path / "results" / "easy-gpt2" / "task3_calibration.csv")
     rows = table[(table["method"] == "cot") & (table["source"] == "answer_prob") & (table["group"] == "all")]
     score = rows.set_index("problems")["auroc"]
     assert score["all"] > 0.6 and abs(score["answered"] - 0.5) < 0.05
@@ -354,12 +354,12 @@ def test_hold_out():
 
 def test_shipped_configs():
     """Every config loads; each suite's COCONUT starts from its own CoT run and its data files match the suite."""
-    for suite in ("easy", "full", "pilot"):
+    for suite in ("easy-gpt2", "full-gpt2", "pilot-gpt2"):
         cfgs = {p.stem: TrainConfig.from_yaml(p) for p in (REPO / "configs" / suite).glob("*.yaml")}
         assert set(cfgs) == {"gsm-cot", "gsm-no-cot", "gsm-coconut"}
         for stem, cfg in cfgs.items():
             assert cfg.name == f"{stem}-{suite}"
-            assert cfg.train_path.endswith("train.json" if suite == "easy" else "train_full.json")
+            assert cfg.train_path.endswith("train.json" if suite == "easy-gpt2" else "train_full.json")
         coconut = cfgs["gsm-coconut"]
         assert coconut.load_best_from == f"gsm-cot-{suite}"
         assert coconut.c_thought == 2 and coconut.max_latent_stage == 3 and not coconut.save_only_improve

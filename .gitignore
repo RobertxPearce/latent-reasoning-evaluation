@@ -3,8 +3,8 @@ data/*
 checkpoints/*
 outputs/*
 logs/*
-results/pilot/
-results/pilot-llama/
+results/pilot-gpt2/
+results/pilot-llama-3.2-1b/
 
 # Large Files
 *.safetensors

@@ -4,5 +4,5 @@ from common import job, task1, train
 
 if __name__ == "__main__":
     with job("task1") as run:
-        train(run, "easy")
+        train(run, "easy-gpt2")
         task1(run)

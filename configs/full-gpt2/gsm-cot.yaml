@@ -1,13 +1,14 @@
-# PILOT: a few minutes on a GPU, to check that everything runs on the cluster. The numbers mean nothing.
-name: gsm-no-cot-pilot
-method: no_cot
+# CoT on all of GSM8k-Aug, for task 2 (ICL). Same settings as configs/easy-gpt2/gsm-cot.yaml.
+#   python scripts/train.py configs/full-gpt2/gsm-cot.yaml
+name: gsm-cot-full-gpt2
+method: cot
 train_path: data/coconut/train_full.json
 val_path: data/coconut/valid_full.json
 model_id: openai-community/gpt2
 save_path: checkpoints
 
 seed: 0
-num_epochs: 2
+num_epochs: 25
 batch_size_training: 32
 gradient_accumulation_steps: 4
 lr: 0.0001
@@ -17,10 +18,8 @@ precision: bf16
 
 max_new_tokens: 64
 val_gen_from_epoch: 1
-save_only_improve: false
+save_only_improve: true
 save_dtype: float32
 
-max_train_examples: 2000
-max_val_examples: 20
 num_workers: 1
-log_every: 10
+log_every: 100

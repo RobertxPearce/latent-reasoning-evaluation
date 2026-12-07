@@ -1,7 +1,7 @@
 # CoT on the easy split (1-2-step GSM8k-Aug problems). Settings from John's configs/gsm-cot.yaml (the paper's GPT-2
 # settings), with our data files. The best checkpoint is COCONUT's starting point.
-#   python scripts/train.py configs/easy/gsm-cot.yaml
-name: gsm-cot-easy
+#   python scripts/train.py configs/easy-gpt2/gsm-cot.yaml
+name: gsm-cot-easy-gpt2
 method: cot
 train_path: data/coconut/train.json
 # Easy problems only, so checkpoints are chosen without seeing hard problems. John validates on the official mixed

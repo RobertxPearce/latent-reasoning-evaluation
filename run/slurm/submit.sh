@@ -32,8 +32,8 @@ train_suite() {
     echo "train $suite: cot $cot, no-cot $nocot, coconut $coconut (after cot)"
 }
 
-task1() { train_suite easy; TASK1=$(submit task1 "$TASK_TIME" "$TRAINED" run/slurm/task1_generalization.slurm); echo "task 1: $TASK1"; }
-task2() { train_suite full; TASK2=$(submit task2 "$TASK_TIME" "$TRAINED" run/slurm/task2_icl.slurm); echo "task 2: $TASK2"; }
+task1() { train_suite easy-gpt2; TASK1=$(submit task1 "$TASK_TIME" "$TRAINED" run/slurm/task1_generalization.slurm); echo "task 1: $TASK1"; }
+task2() { train_suite full-gpt2; TASK2=$(submit task2 "$TASK_TIME" "$TRAINED" run/slurm/task2_icl.slurm); echo "task 2: $TASK2"; }
 task3() { TASK3=$(submit task3 "$TASK_TIME" "${1:-}" run/slurm/task3_calibration.slurm); echo "task 3: $TASK3"; }
 
 [ $# -eq 1 ] || usage
