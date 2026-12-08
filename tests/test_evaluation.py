@@ -14,10 +14,10 @@ import yaml
 from transformers import AutoTokenizer, GPT2Config, GPT2LMHeadModel
 
 from lre.data import boxed_number
-from lre.evaluation import cross_val_confidence, few_shot_prefix, find_answer, fit_probe, load_run, make_prompts, predict_one
+from lre.evaluation import cross_val_confidence, few_shot_examples, few_shot_prefix, find_answer, fit_probe, load_run, make_prompts, predict_one
 from lre.metrics import auroc, brier, ece, wilson_interval
 from lre.training.config import TrainConfig
-from lre.training.data import add_latent_tokens
+from lre.training.data import add_latent_tokens, tokenize_records
 from lre.training.loop import best_checkpoint, train
 
 REPO = Path(__file__).resolve().parents[1]
@@ -97,6 +97,49 @@ def test_few_shot_prompt_has_one_start_token(method, adds_start_token):
     thoughts = [tokens.start_id, tokens.latent_id, tokens.end_id] if method == "coconut" else []
     assert prompt == start + examples + question + thoughts
     assert prompt.count(tokenizer.bos_token_id) == len(start)
+
+
+@pytest.mark.parametrize("separator", ["eos", "eos_bos"])
+@pytest.mark.parametrize("adds_start_token", [False, True])
+@pytest.mark.parametrize("steps", [False, True])
+def test_examples_as_training_sequences(separator, adds_start_token, steps):
+    """With the eos separators each example is token for token a training sequence (tokenize_records), ending with
+    end-of-text; eos_bos also starts each one with the start token. The question follows as without examples."""
+    tokenizer = AutoTokenizer.from_pretrained("openai-community/gpt2", use_fast=False, add_bos_token=adds_start_token)
+    tokenizer.add_special_tokens({"eos_token": "<eos>"})  # GPT-2 uses one token for both: keep them apart here
+    tokens = add_latent_tokens(tokenizer)
+    cfg = TrainConfig(name="x", method="cot", train_path="t.json", val_path="v.json")
+    demos = RECORDS[4:]
+    prompt = make_prompts(RECORDS[:1], cfg, 1, tokenizer, tokens, demos, shots=2, steps=steps, separator=separator)[0]
+
+    start = [tokenizer.bos_token_id] if adds_start_token else []
+    examples = []
+    for row in tokenize_records(few_shot_examples(RECORDS[0], demos, 2), tokenizer):
+        question = row["question_tokenized"]
+        if separator == "eos":
+            question = question[len(start):]
+        examples += question + [i for s in row["steps_tokenized"] for i in s] * steps + row["answer_tokenized"]
+    if separator == "eos_bos":  # back-to-back training sequences: the question starts with its own start token
+        examples = examples[len(start):] + start
+    without = make_prompts(RECORDS[:1], cfg, 1, tokenizer, tokens)[0]
+    assert prompt == start + examples + without[len(start):]
+    assert prompt.count(tokenizer.eos_token_id) == 2
+    assert prompt.count(tokenizer.bos_token_id) == (3 if separator == "eos_bos" else 1) * adds_start_token
+
+
+def test_filler_takes_the_examples_place():
+    tokenizer = AutoTokenizer.from_pretrained("openai-community/gpt2")
+    tokens = add_latent_tokens(tokenizer)
+    cfg = TrainConfig(name="x", method="no_cot", train_path="t.json", val_path="v.json")
+    filler = "The fog rolled in from the sea."
+    with_examples = make_prompts(RECORDS[:2], cfg, 1, tokenizer, tokens, DEMOS, shots=4)
+    with_filler = make_prompts(RECORDS[:2], cfg, 1, tokenizer, tokens, DEMOS, shots=4, filler=filler)
+    without = make_prompts(RECORDS[:2], cfg, 1, tokenizer, tokens)
+    for examples, filled, plain in zip(with_examples, with_filler, without):
+        assert len(filled) == len(examples) and filled[-len(plain):] == plain
+        text = tokenizer.decode(filled[:-len(plain)])
+        assert text.startswith(filler) and text.endswith("\n\n")
+        assert not any(c.isdigit() for c in text)
 
 
 class Scripted(torch.nn.Module):

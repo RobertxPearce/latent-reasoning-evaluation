@@ -23,7 +23,7 @@ from transformers import AutoTokenizer
 
 from lre.metrics import extract_answer, extract_answer_strict, is_correct, is_correct_strict
 from lre.training.config import TrainConfig
-from lre.training.data import add_latent_tokens, build_prompts, tokenize_records
+from lre.training.data import add_latent_tokens, build_prompts, example_text, tokenize_records
 from lre.training.loop import autocast, best_checkpoint, build_model, load_weights, prompt_settings
 
 
@@ -41,39 +41,95 @@ def load_run(run_dir: str | Path, device: torch.device):
     return cfg, epoch, model.to(device).eval(), tokenizer, tokens
 
 
-def few_shot_prefix(record: dict, demos: list[dict], shots: int, seed: int = 0, steps: bool = False) -> str:
-    """`shots` in-context examples (question and answer, and the steps if `steps`) to put before the problem.
-
-    They are drawn at random for each problem, the same ones for every model, and nested: the 2-shot prompt holds
-    the 1-shot prompt's example plus one more, so accuracy at different shots is compared on related prompts.
-    """
+def few_shot_examples(record: dict, demos: list[dict], shots: int, seed: int = 0) -> list[dict]:
+    """The `shots` in-context examples for `record`, drawn at random for each problem, the same ones for every model,
+    and nested: the 2-shot prompt holds the 1-shot prompt's example plus one more, so accuracy at different shots is
+    compared on related prompts."""
     if shots > len(demos):
         raise ValueError(f"{shots} examples asked for, only {len(demos)} available")
     order = random.Random(f"{seed}-{record['id']}").sample(range(len(demos)), len(demos))
-    text = ""
-    for i in order[:shots]:
-        written = "".join(step + "\n" for step in demos[i]["steps"]) if steps else ""
-        text += f"{demos[i]['question']}\n{written}### {demos[i]['answer']}\n\n"
-    return text
+    return [demos[i] for i in order[:shots]]
 
 
-def make_prompts(records, cfg, epoch, tokenizer, tokens, demos=None, shots=0, seed=0, steps=False) -> list[list[int]]:
+def few_shot_prefix(record: dict, demos: list[dict], shots: int, seed: int = 0, steps: bool = False,
+                    thoughts: int | None = None) -> str:
+    """`shots` in-context examples (question and answer, and the steps if `steps`) to put before the problem, each
+    followed by a blank line. With `thoughts`, each example has a block of that many thoughts after its question
+    (COCONUT's final stage), written as in training (lre.training.data.example_text)."""
+    return "".join(example_text(demo, 0 if steps else None, thoughts)
+                   for demo in few_shot_examples(record, demos, shots, seed))
+
+
+# How the in-context examples are separated (see `make_prompts`)
+SEPARATORS = ("blank", "eos", "eos_bos")
+
+
+def training_ids(demo: dict, tokenizer, steps: bool, start: bool) -> list[int]:
+    """One example tokenized exactly as a training sequence (the pieces of lre.training.data.tokenize_records): the
+    question and a newline, the steps if `steps`, then "### " and the answer and end-of-text. The tokenizer's start
+    tokens only with `start`."""
+    ids = tokenizer.encode(demo["question"] + "\n", add_special_tokens=start)
+    if steps:
+        ids += [i for step in demo["steps"] for i in tokenizer.encode(step + "\n", add_special_tokens=False)]
+    return ids + tokenizer.encode("### " + demo["answer"], add_special_tokens=False) + [tokenizer.eos_token_id]
+
+
+def filler_ids(filler: str, n: int, tokenizer) -> list[int]:
+    """`n` tokens of `filler` (repeated if it's too short), the last of them a blank line, as after an example."""
+    blank = tokenizer.encode("\n\n", add_special_tokens=False)
+    text = tokenizer.encode(filler, add_special_tokens=False)
+    if not text or n <= len(blank):
+        return blank[:n]
+    body = (text * (n // len(text) + 1))[:n - len(blank)]
+    return body + blank
+
+
+def make_prompts(records, cfg, epoch, tokenizer, tokens, demos=None, shots=0, seed=0, steps=False,
+                 separator: str = "blank", filler: str | None = None,
+                 example_thoughts: bool = False) -> list[list[int]]:
     """Each problem's prompt: the in-context examples, the question and, for COCONUT, the thoughts (the number that
     `epoch` was trained with). The examples hold no thoughts: `Coconut` takes one block of thoughts per prompt. With
     `steps`, each example shows its solution steps too.
 
     The tokens a tokenizer puts at the start of every encoding (Llama's <|begin_of_text|>; none for GPT-2) appear
-    once, at the very start, as in training: the examples go between them and the question."""
+    once, at the very start, as in training: the examples go between them and the question.
+
+    `separator` (the Task 2 checks; Task 2 itself uses "blank"):
+        blank      each example ends with a blank line, the examples are encoded together
+        eos        each example is tokenized as in training and ends with end-of-text, as a training sequence does
+        eos_bos    as eos, and each example and the question also start with the start tokens: back-to-back training
+                   sequences (the same as eos for GPT-2, which has no start token)
+    `filler`: instead of the examples, as many tokens of this text as the blank-line examples would take, ending
+    with a blank line, to see whether any text before the question has the same effect as examples.
+    `example_thoughts` (COCONUT, blank separator): each example gets a block of thoughts after its question, as many
+    as the question's, as when trained with context_thoughts. The model fills them in with its own hidden states."""
+    if separator not in SEPARATORS:
+        raise ValueError(f"separator must be one of {SEPARATORS}, not {separator!r}")
+    if example_thoughts and (cfg.method != "coconut" or steps or separator != "blank" or filler is not None):
+        raise ValueError("example_thoughts is for COCONUT, with answer-only examples and the blank separator")
     rows = build_prompts(tokenize_records(records, tokenizer), cfg.stage(epoch - 1), tokens, **prompt_settings(cfg))
     prompts = [row["input_ids"] for row in rows]
-    if shots:
-        lead = tokenizer.encode("", add_special_tokens=True)
-        if any(prompt[:len(lead)] != lead for prompt in prompts):
-            raise ValueError(f"expected every prompt to start with the tokenizer's start tokens {lead}")
-        prefixes = [tokenizer.encode(few_shot_prefix(r, demos, shots, seed, steps), add_special_tokens=False)
-                    for r in records]
-        prompts = [lead + prefix + prompt[len(lead):] for prefix, prompt in zip(prefixes, prompts)]
-    return prompts
+    if not shots:
+        return prompts
+
+    lead = tokenizer.encode("", add_special_tokens=True)
+    if any(prompt[:len(lead)] != lead for prompt in prompts):
+        raise ValueError(f"expected every prompt to start with the tokenizer's start tokens {lead}")
+    prefixes = []
+    for r, prompt in zip(records, prompts):
+        if separator == "blank" or filler is not None:
+            n_thoughts = prompt.count(tokens.latent_id) if example_thoughts else None
+            prefix = tokenizer.encode(few_shot_prefix(r, demos, shots, seed, steps, n_thoughts),
+                                      add_special_tokens=False)
+            if filler is not None:
+                prefix = filler_ids(filler, len(prefix), tokenizer)
+        else:
+            examples = few_shot_examples(r, demos, shots, seed)
+            prefix = [i for d in examples for i in training_ids(d, tokenizer, steps, start=separator == "eos_bos")]
+            if separator == "eos_bos":  # the prompt's start tokens begin the first example; the question gets its own
+                prefix = prefix[len(lead):] + lead
+        prefixes.append(prefix)
+    return [lead + prefix + prompt[len(lead):] for prefix, prompt in zip(prefixes, prompts)]
 
 
 def find_answer(new_ids: list[int], tokenizer) -> tuple[int, int, int] | None:

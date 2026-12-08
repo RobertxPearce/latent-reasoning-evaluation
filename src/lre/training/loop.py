@@ -22,6 +22,7 @@ Starting a run in a folder that holds a different run's results (other settings,
 """
 
 import json
+import math
 import os
 import random
 import time
@@ -40,9 +41,11 @@ from lre.training.config import TrainConfig
 from lre.training.data import (
     Collator,
     LatentTokens,
+    WithExamples,
     add_latent_tokens,
     build_prompts,
     build_stage,
+    stage_example_text,
     tokenize_records,
 )
 
@@ -168,6 +171,33 @@ def prompt_settings(cfg: TrainConfig) -> dict:
     return settings
 
 
+def example_writer(cfg: TrainConfig, stage: int):
+    """How an in-context example is written for `cfg`'s model at `stage` (lre.training.data.stage_example_text)."""
+    def render(record: dict) -> str:
+        return stage_example_text(record, stage, **stage_settings(cfg), thoughts=cfg.context_thoughts)
+    return render
+
+
+def with_examples(rows, cfg: TrainConfig, stage: int, pool: list[dict], tokenizer, key, pool_is_rows: bool):
+    """`rows` with the in-context examples of `cfg` (context_* settings), or `rows` itself without them."""
+    if not cfg.context_max_shots:
+        return rows
+    return WithExamples(rows, pool, tokenizer, example_writer(cfg, stage), max_shots=cfg.context_max_shots,
+                        none_prob=cfg.context_none_prob, seed=cfg.seed, key=key, pool_is_rows=pool_is_rows)
+
+
+def learning_rate(cfg: TrainConfig, step: int, total_steps: int) -> float:
+    """The learning rate of optimizer step `step` (counting from 0) of `total_steps`: a linear warm-up over the first
+    warmup_ratio of the steps, then constant or a cosine down to 0. With the defaults, always `lr`."""
+    warmup = math.ceil(cfg.warmup_ratio * total_steps)
+    if step < warmup:
+        return cfg.lr * (step + 1) / warmup
+    if cfg.lr_schedule == "constant":
+        return cfg.lr
+    progress = min(1.0, (step - warmup) / max(1, total_steps - warmup))
+    return cfg.lr * 0.5 * (1 + math.cos(math.pi * progress))
+
+
 def shuffle_generator(cfg: TrainConfig, epoch: int) -> torch.Generator:
     """The order of an epoch's batches depends only on (seed, epoch), so a restarted run sees the same order."""
     return torch.Generator().manual_seed(cfg.seed * 100_000 + epoch)
@@ -177,16 +207,25 @@ def shuffle_generator(cfg: TrainConfig, epoch: int) -> torch.Generator:
 # One epoch
 
 
-def train_one_epoch(model, loader, optimizer, cfg: TrainConfig, device, epoch: int) -> float:
+def optimizer_steps(n_batches: int, cfg: TrainConfig) -> int:
+    """Optimizer steps in an epoch of `n_batches` batches (`train_one_epoch` also steps after the last batch)."""
+    return math.ceil(n_batches / cfg.gradient_accumulation_steps)
+
+
+def train_one_epoch(model, loader, optimizer, cfg: TrainConfig, device, epoch: int, first_step: int = 0,
+                    total_steps: int = 1) -> float:
     """Train for one pass over `loader`; return the mean batch loss.
 
     As in John's run.py: each batch's loss is divided by gradient_accumulation_steps, and the optimizer steps
-    every gradient_accumulation_steps batches and after the last batch.
+    every gradient_accumulation_steps batches and after the last batch. Before each step the learning rate is set
+    by `learning_rate` (the run's `first_step`-th step is this epoch's first) and, with max_grad_norm, the gradient
+    is clipped.
     """
     model.train()
     n_batches = len(loader)
     total = 0.0
     start = time.time()
+    opt_step = first_step
 
     for step, batch in enumerate(loader):
         batch = {k: v.to(device) for k, v in batch.items() if k != "idx"}
@@ -195,8 +234,13 @@ def train_one_epoch(model, loader, optimizer, cfg: TrainConfig, device, epoch: i
 
         (outputs.loss / cfg.gradient_accumulation_steps).backward()
         if (step + 1) % cfg.gradient_accumulation_steps == 0 or step == n_batches - 1:
+            for group in optimizer.param_groups:
+                group["lr"] = learning_rate(cfg, opt_step, total_steps)
+            if cfg.max_grad_norm is not None:
+                torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
             optimizer.step()
             optimizer.zero_grad()
+            opt_step += 1
 
         total += outputs.loss.item()
         if cfg.log_every and (step + 1) % cfg.log_every == 0:
@@ -374,6 +418,8 @@ def train(cfg: TrainConfig, device: torch.device | str = "auto") -> Path:
 
         train_set = build_stage(train_base, stage, tokens, **stage_settings(cfg), uniform_prob=cfg.uniform_prob,
                                 seed=cfg.seed, epoch=epoch)
+        # In-context examples from the other training problems, a new draw every epoch
+        train_set = with_examples(train_set, cfg, stage, train_records, tokenizer, key=epoch, pool_is_rows=True)
         train_loader = DataLoader(
             train_set,
             batch_size=cfg.batch_size_training,
@@ -384,12 +430,18 @@ def train(cfg: TrainConfig, device: torch.device | str = "auto") -> Path:
         )
         val_set = build_stage(val_base, stage, tokens, **stage_settings(cfg), uniform_prob=cfg.uniform_prob,
                               seed=cfg.seed, epoch=epoch)
+        val_set = with_examples(val_set, cfg, stage, train_records, tokenizer, key=f"val-{epoch}", pool_is_rows=False)
         val_loader = DataLoader(val_set, batch_size=cfg.batch_size_training, shuffle=False, collate_fn=collator,
                                 num_workers=cfg.num_workers)
 
+        # The schedule runs over every epoch this run trains (from `resume`); each epoch has as many steps
+        steps_per_epoch = optimizer_steps(len(train_loader), cfg)
+        total_steps = steps_per_epoch * (cfg.num_epochs - cfg.resume)
+        first_step = steps_per_epoch * (epoch - cfg.resume)
+
         print(f"[epoch {epoch + 1}] stage {stage}, {len(train_loader):,} batches", flush=True)
         train_start = time.time()
-        train_loss = train_one_epoch(model, train_loader, optimizer, cfg, device, epoch)
+        train_loss = train_one_epoch(model, train_loader, optimizer, cfg, device, epoch, first_step, total_steps)
         train_seconds = time.time() - train_start
 
         checkpoint = run_dir / f"checkpoint_{epoch + 1}"
@@ -409,6 +461,7 @@ def train(cfg: TrainConfig, device: torch.device | str = "auto") -> Path:
             "val_loss": val_loss,
             "val_accuracy": None,
             "val_accuracy_lenient": None,
+            "lr_last": learning_rate(cfg, first_step + steps_per_epoch - 1, total_steps),
         }
 
         if epoch + 1 >= cfg.val_gen_from_epoch:
@@ -421,6 +474,16 @@ def train(cfg: TrainConfig, device: torch.device | str = "auto") -> Path:
             record["val_accuracy"] = acc
             record["val_accuracy_lenient"] = sum(r["correct_lenient"] for r in results) / len(results)
             record["n_thoughts"] = results[0]["prompt"].count("<|latent|>")
+
+            if cfg.val_shots:
+                # The same examples every epoch (key "val"), so the epochs compare; not used to choose a checkpoint
+                shot_prompts = WithExamples(prompts, train_records, tokenizer, example_writer(cfg, stage),
+                                            max_shots=cfg.val_shots, min_shots=cfg.val_shots, seed=cfg.seed,
+                                            key="val")
+                shot_results = generate_answers(model, shot_prompts, val_records, tokenizer, collator, cfg, device)
+                with open(run_dir / f"val_outputs_epoch{epoch + 1}_{cfg.val_shots}shot.json", "w") as f:
+                    json.dump(shot_results, f, indent=1)
+                record["val_accuracy_shots"] = sum(r["correct"] for r in shot_results) / len(shot_results)
 
             if cfg.save_only_improve and acc > best_acc:
                 save_atomic(to_save_dtype(model.state_dict(), cfg), checkpoint)

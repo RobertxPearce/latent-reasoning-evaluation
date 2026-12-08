@@ -4,6 +4,7 @@ Run a finished training run's best checkpoint on one set of problems and save it
     python scripts/predict.py gsm-cot-easy-gpt2 --data e2h
     python scripts/predict.py gsm-cot-full-gpt2 --data math --shots 4
     python scripts/predict.py gsm-cot-full-gpt2 --data e2h --shots 4
+    python scripts/predict.py gsm-coconut-full-llama-3.2-1b-icl --data e2h --shots 4 --example-thoughts
 
 Writes outputs/<run>/<data>/ (with examples, or for MATH, outputs/<run>/<data>-<shots>shot/):
 
@@ -34,6 +35,9 @@ def parse_args() -> argparse.Namespace:
     # MATH's examples show only the answer. E2H's are held-out GSM8k-Aug problems: with the steps for CoT, only the
     # answer for No-CoT and COCONUT, as each was trained
     parser.add_argument("--shots", type=int, default=0, help="in-context examples (MATH and E2H)")
+    parser.add_argument("--example-thoughts", action="store_true",
+                        help="COCONUT: write each example with a block of thoughts, as in training with "
+                             "context_thoughts (outputs/<run>/<data>-<shots>shot-thoughts/)")
     # 128, not training's 64: the 7- and 8-step problems' written steps don't all fit in 64
     parser.add_argument("--max-new-tokens", type=int, default=128)
     parser.add_argument("--limit", type=int, default=None, help="only the first N problems (quick tests)")
@@ -64,9 +68,11 @@ def main() -> None:
     args = parse_args()
     if args.shots and args.data not in ("math", "e2h"):
         raise SystemExit("--shots is for --data math or e2h")
+    if args.example_thoughts and not args.shots:
+        raise SystemExit("--example-thoughts needs --shots")
     e2h_examples = args.data == "e2h" and args.shots > 0
 
-    folder = output_dir(args.out_dir, args.run, args.data, args.shots)
+    folder = output_dir(args.out_dir, args.run, args.data, args.shots, "thoughts" if args.example_thoughts else "")
     best_epoch, checkpoint = best_checkpoint(args.checkpoints / args.run)
     settings = {
         "run": args.run, "epoch": best_epoch, "checkpoint_mtime": checkpoint.stat().st_mtime, "data": args.data,
@@ -75,6 +81,8 @@ def main() -> None:
     }
     if e2h_examples:
         settings["examples"] = "calibration"
+    if args.example_thoughts:  # only then, so the folders made before this setting existed still match
+        settings["example_thoughts"] = True
     meta_path = folder / "meta.json"
     if meta_path.exists():
         if json.loads(meta_path.read_text()) != settings:
@@ -99,7 +107,10 @@ def main() -> None:
                  if len(tokenizer.encode(few_shot_prefix(d, [d], 1, steps=True), add_special_tokens=False))
                  <= MAX_EXAMPLE_TOKENS]
     with_steps = e2h_examples and cfg.method == "cot"
-    prompts = make_prompts(records, cfg, epoch, tokenizer, tokens, demos, args.shots, args.seed, with_steps)
+    if args.example_thoughts and cfg.method != "coconut":
+        raise SystemExit("--example-thoughts is for COCONUT runs")
+    prompts = make_prompts(records, cfg, epoch, tokenizer, tokens, demos, args.shots, args.seed, with_steps,
+                           example_thoughts=args.example_thoughts)
     print(f"{args.run} (epoch {epoch}) on {len(records):,} {args.data} problems, {args.shots} shots, {device}", flush=True)
 
     rows, states = [], {}

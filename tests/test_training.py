@@ -383,9 +383,11 @@ def test_thought_positions_checks_layout():
     latent = 9
     assert thought_positions(torch.tensor([[1, 9, 9, 2], [1, 9, 2, 0]]), latent) == [[1, 2], [1]]
     assert thought_positions(torch.tensor([[1, 2, 3]]), latent) == [[]]
-    for bad in ([[1, 9, 2, 9]], [[1, 9, 9, 2], [1, 2, 9, 9]], [[9, 1, 2]]):
-        with pytest.raises(ValueError, match="consecutive"):
-            thought_positions(torch.tensor(bad), latent)
+    # Several blocks, and blocks in different columns, are allowed (examples written with thoughts)
+    assert thought_positions(torch.tensor([[1, 9, 2, 9]]), latent) == [[1, 3]]
+    assert thought_positions(torch.tensor([[1, 9, 9, 2], [1, 2, 9, 9]]), latent) == [[1, 2], [2, 3]]
+    with pytest.raises(ValueError, match="starts with a thought"):
+        thought_positions(torch.tensor([[9, 1, 2]]), latent)
 
 
 def test_coconut_loads_cot_checkpoint(tmp_path, tokenizer):

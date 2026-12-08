@@ -8,7 +8,9 @@ Turn the COCONUT files from `scripts/prepare_data.py` into the token sequences t
 2. `tokenize_records`: tokenize every problem once, as question / steps / answer.
 3. `build_stage`: one curriculum stage's training sequences and labels. Called again every epoch.
 4. `build_prompts`: the prompts the model writes its answers from, for validation and testing.
-5. `Collator`: pads a batch.
+5. `example_text`, `stage_example_text`, `WithExamples`: solved examples put before each problem (in-context
+   examples), in training and in testing.
+6. `Collator`: pads a batch.
 
 What a stage looks like, for a 2-step problem with `c_thought=2` ([S], [L], [E] are the start, thought and end
 tokens; the loss is only on the part after [E]):
@@ -29,6 +31,7 @@ import random
 from dataclasses import dataclass
 
 import torch
+import torch.utils.data
 from datasets import Dataset
 from transformers import PreTrainedTokenizerBase
 from transformers.data.data_collator import pad_without_fast_tokenizer_warning
@@ -134,6 +137,20 @@ def tokenize_records(records: list[dict], tokenizer: PreTrainedTokenizerBase) ->
     return dataset
 
 
+def stage_layout(n_steps: int, stage: int, *, c_thought: int, max_latent_stage: int, pad_latent_to_max: bool = True,
+                 no_cot: bool = False) -> tuple[int, int]:
+    """How a problem with `n_steps` steps is written at curriculum `stage`: (steps replaced or removed, thoughts).
+    The first value counts from the start; it can be more than `n_steps` (then every step is gone)."""
+    if stage > max_latent_stage:
+        n_skip_steps = n_steps
+        n_thought_sets = max_latent_stage if pad_latent_to_max else min(n_steps, max_latent_stage)
+    else:
+        n_skip_steps = n_thought_sets = stage
+    if no_cot:
+        n_skip_steps, n_thought_sets = n_steps, 0
+    return n_skip_steps, n_thought_sets * c_thought
+
+
 def build_stage(
     dataset: Dataset,
     stage: int,
@@ -178,19 +195,9 @@ def build_stage(
         else:
             sample_stage = stage
 
-        if sample_stage > max_latent_stage:
-            n_skip_steps = len(steps)
-            if pad_latent_to_max:
-                n_thought_sets = max_latent_stage
-            else:
-                n_thought_sets = min(len(steps), max_latent_stage)
-        else:
-            n_skip_steps = n_thought_sets = sample_stage
-
-        if no_cot:
-            n_skip_steps, n_thought_sets = len(steps), 0
-
-        n_thoughts = n_thought_sets * c_thought
+        n_skip_steps, n_thoughts = stage_layout(len(steps), sample_stage, c_thought=c_thought,
+                                                max_latent_stage=max_latent_stage,
+                                                pad_latent_to_max=pad_latent_to_max, no_cot=no_cot)
 
         prefix = (
             question
@@ -255,6 +262,98 @@ def build_prompts(
     return dataset.map(process, remove_columns=list(dataset.features), num_proc=_num_proc(len(dataset)))
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# In-context examples: the same text in training (`WithExamples`) and in testing (lre.evaluation.make_prompts)
+
+
+def example_text(record: dict, skip_steps: int | None = None, thoughts: int | None = None) -> str:
+    """One solved example as it is put before a problem: the question and a newline, a block of `thoughts` thoughts
+    (none without), the steps after the first `skip_steps` (None: no steps, the answer only), then "### " and the
+    answer and a blank line. Without thoughts this is the text of Task 2's examples."""
+    block = START_LATENT + LATENT * thoughts + END_LATENT if thoughts is not None else ""
+    steps = "" if skip_steps is None else "".join(s + "\n" for s in record["steps"][skip_steps:])
+    return f"{record['question']}\n{block}{steps}### {record['answer']}\n\n"
+
+
+def stage_example_text(record: dict, stage: int, *, c_thought: int, max_latent_stage: int,
+                       pad_latent_to_max: bool = True, no_cot: bool = False, special_markers: bool = True,
+                       thoughts: bool = False) -> str:
+    """An example written the way the model writes its own answers at `stage` (`build_stage`'s settings): the steps
+    for CoT, the answer only for No-CoT. For COCONUT (`special_markers`) the answer only, or with `thoughts`, the
+    stage's block of thoughts and the steps not yet replaced, as in its own training sequence."""
+    if special_markers and not thoughts:
+        return example_text(record)
+    n_skip, n_thoughts = stage_layout(len(record["steps"]), stage, c_thought=c_thought,
+                                      max_latent_stage=max_latent_stage, pad_latent_to_max=pad_latent_to_max,
+                                      no_cot=no_cot)
+    return example_text(record, n_skip, n_thoughts if special_markers else None)
+
+
+class WithExamples(torch.utils.data.Dataset):
+    """`build_stage` or `build_prompts` rows with solved examples put before the question, for training a model
+    to read examples in its prompt (MetaICL-style: Min et al., 2022).
+
+    Each row gets no examples with probability `none_prob`, otherwise between `min_shots` and `max_shots` of them
+    (uniformly), drawn from `pool` (records) and written by `render`. Like Task 2's prompts: the tokenizer's start
+    tokens, then the examples (encoded together, as one text), then the row's question. The examples are never
+    trained on (IGNORE_INDEX labels), so the loss stays on the row's own target.
+
+    The draw depends only on (seed, `key`, the row's idx): the same every time, a new one each epoch when `key` is
+    the epoch. With `pool_is_rows` the pool is the rows' own records, and a row never gets itself as an example.
+    """
+
+    def __init__(self, rows, pool: list[dict], tokenizer: PreTrainedTokenizerBase, render, *, max_shots: int,
+                 min_shots: int = 1, none_prob: float = 0.0, seed: int = 0, key="", pool_is_rows: bool = False):
+        if not 1 <= min_shots <= max_shots or max_shots + pool_is_rows > len(pool):
+            raise ValueError(f"can't draw {min_shots}-{max_shots} examples from {len(pool)} problems")
+        self.rows, self.pool, self.tokenizer, self.render = rows, pool, tokenizer, render
+        self.max_shots, self.min_shots, self.none_prob = max_shots, min_shots, none_prob
+        self.seed, self.key, self.pool_is_rows = seed, key, pool_is_rows
+        self.lead = tokenizer.encode("", add_special_tokens=True)
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    def examples(self, idx: int) -> list[dict]:
+        rng = random.Random(f"examples-{self.seed}-{self.key}-{idx}")
+        if rng.random() < self.none_prob:
+            return []
+        shots = rng.randint(self.min_shots, self.max_shots)
+        picks = [j for j in rng.sample(range(len(self.pool)), shots + 1) if not (self.pool_is_rows and j == idx)]
+        return [self.pool[j] for j in picks[:shots]]
+
+    def __getitem__(self, i: int) -> dict:
+        row = self.rows[i]
+        examples = self.examples(row["idx"])
+        if not examples:
+            return row
+        ids = row["input_ids"]
+        if ids[:len(self.lead)] != self.lead:
+            raise ValueError(f"expected the row to start with the tokenizer's start tokens {self.lead}")
+        prefix = self.tokenizer.encode("".join(self.render(r) for r in examples), add_special_tokens=False)
+        n = len(self.lead)
+        out = dict(row)
+        out["input_ids"] = ids[:n] + prefix + ids[n:]
+        out["attention_mask"] = [1] * len(out["input_ids"])
+        out["position_ids"] = list(range(len(out["input_ids"])))
+        if "labels" in row:
+            out["labels"] = row["labels"][:n] + [IGNORE_INDEX] * len(prefix) + row["labels"][n:]
+        return out
+
+
+def thought_blocks(input_ids: list[int], latent_id: int) -> list[tuple[int, int]]:
+    """(first position, number of thoughts) of each run of consecutive thoughts, in order."""
+    blocks = []
+    for pos, token in enumerate(input_ids):
+        if token != latent_id:
+            continue
+        if blocks and blocks[-1][0] + blocks[-1][1] == pos:
+            blocks[-1] = (blocks[-1][0], blocks[-1][1] + 1)
+        else:
+            blocks.append((pos, 1))
+    return blocks
+
+
 @dataclass
 class Collator:
     """Pad a batch of `build_stage` or `build_prompts` rows into tensors.
@@ -266,32 +365,49 @@ class Collator:
         -----xxxxx<latent>xxxxxxxx-------
         ---xxxxxxx<latent><latent>xxxxxxx       ("x" a token, "-" padding)
 
-    Then every row is padded on the right to the longest. Left padding gets position ID 0, attention 0 and label
-    IGNORE_INDEX; right padding gets position ID 0, the pad token and label IGNORE_INDEX.
+    Rows with several blocks of thoughts (in-context examples written with thoughts, `WithExamples`) get the same
+    for every block: the j-th block of every row that has one starts in the same column. Before a later block, the
+    padding goes just before the token in front of the block (its [S] marker), so that token, whose hidden state
+    becomes the first thought, stays next to it. The model then needs one pass per thought column, not per row.
+
+    Then every row is padded on the right to the longest. Padding before or inside a row gets position ID 0,
+    attention 0 and label IGNORE_INDEX (the real tokens keep their position IDs); right padding gets position ID 0,
+    the pad token and label IGNORE_INDEX.
     """
 
     tokenizer: PreTrainedTokenizerBase
     latent_id: int | None = None
     label_pad_token_id: int = IGNORE_INDEX
 
+    def _insert_padding(self, f: dict, at: int, n: int) -> None:
+        f["input_ids"][at:at] = [self.tokenizer.pad_token_id] * n
+        f["attention_mask"][at:at] = [0] * n
+        f["position_ids"][at:at] = [0] * n
+        if "labels" in f:
+            f["labels"][at:at] = [self.label_pad_token_id] * n
+
     def __call__(self, features: list[dict]) -> dict:
         if self.tokenizer.padding_side != "right":
             raise ValueError("the tokenizer must pad on the right")
 
-        first_latents = [f["input_ids"].index(self.latent_id) for f in features if self.latent_id in f["input_ids"]]
-        if first_latents:
-            align_to = max(first_latents)
-            padded = []
-            for f in features:
-                n_pad = align_to - f["input_ids"].index(self.latent_id) if self.latent_id in f["input_ids"] else 0
-                f = dict(f)
-                f["position_ids"] = [0] * n_pad + list(range(len(f["input_ids"])))
-                f["input_ids"] = [self.tokenizer.pad_token_id] * n_pad + f["input_ids"]
-                if "labels" in f:
-                    f["labels"] = [self.label_pad_token_id] * n_pad + f["labels"]
-                f["attention_mask"] = [0] * n_pad + f["attention_mask"]
-                padded.append(f)
-            features = padded
+        if self.latent_id is not None and any(self.latent_id in f["input_ids"] for f in features):
+            features = [
+                {**f, **{k: list(f[k]) for k in ("input_ids", "attention_mask", "labels") if k in f},
+                 "position_ids": list(f.get("position_ids", range(len(f["input_ids"]))))}
+                for f in features
+            ]
+            n_blocks = max(len(thought_blocks(f["input_ids"], self.latent_id)) for f in features)
+            for j in range(n_blocks):
+                starts = {}
+                for i, f in enumerate(features):
+                    blocks = thought_blocks(f["input_ids"], self.latent_id)
+                    if len(blocks) > j:
+                        starts[i] = blocks[j][0]
+                align_to = max(starts.values())
+                for i, start in starts.items():
+                    if align_to > start:
+                        # The first block: on the left, as the official code. Later ones: before the [S] marker
+                        self._insert_padding(features[i], 0 if j == 0 else start - 1, align_to - start)
 
         # The tokenizer pads everything except labels and position IDs, which are padded by hand below
         batch = pad_without_fast_tokenizer_warning(

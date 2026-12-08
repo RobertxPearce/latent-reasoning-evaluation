@@ -9,6 +9,9 @@ results/<suite>/task2_icl.csv: accuracy per method and number of examples, over 
 
 With --data e2h, the same on E2H-GSM8K, by number of steps, in results/<suite>/task2_icl_e2h.csv. Its 0-example scores
 are the E2H ones that tasks 1 and 3 already have.
+
+If COCONUT was also tested with its examples written with thoughts (predict.py --example-thoughts), those results are
+the method "coconut-thoughts" (its 0-example row is COCONUT's: without examples there is nothing to write).
 """
 
 import argparse
@@ -31,15 +34,20 @@ def main() -> None:
     args = parser.parse_args()
 
     rows = []
-    for method in METHODS:
+    variants = [(method, method, "") for method in METHODS]
+    coconut_run = f"gsm-coconut-{args.suite}"
+    if any(output_dir(args.outputs, coconut_run, args.data, s, "thoughts").exists() for s in args.shots):
+        variants.append(("coconut-thoughts", "coconut", "thoughts"))
+    for name, method, variant in variants:
         for shots in args.shots:
-            df = load_predictions(output_dir(args.outputs, f"gsm-{method}-{args.suite}", args.data, shots))
-            rows.append({"method": method, "shots": shots, "level": "all"} | accuracy_row(df))
+            folder = output_dir(args.outputs, f"gsm-{method}-{args.suite}", args.data, shots, variant if shots else "")
+            df = load_predictions(folder)
+            rows.append({"method": name, "shots": shots, "level": "all"} | accuracy_row(df))
             if args.data == "e2h":  # the problems with no labeled steps are only in "all"
                 df = df[df["n_steps"] > 0].copy()
                 df["level"] = df["n_steps"].le(2).map({True: "1-2 steps", False: "3+ steps"})
             for level, part in df.groupby("level"):
-                rows.append({"method": method, "shots": shots, "level": str(level)} | accuracy_row(part))
+                rows.append({"method": name, "shots": shots, "level": str(level)} | accuracy_row(part))
 
     table = pd.DataFrame(rows)
     path = args.results / args.suite / ("task2_icl.csv" if args.data == "math" else "task2_icl_e2h.csv")

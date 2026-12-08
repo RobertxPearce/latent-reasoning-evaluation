@@ -3,11 +3,12 @@ The settings of one training run, read from a YAML file in configs/.
 
 The names follow John's configs (Code/johns_coconut_implementation/configs/), except that one `method` setting
 replaces his `cot` / `no_cot` / `coconut` switches, and there are a few new settings (`precision`, `num_workers`,
-`max_train_examples`, `max_val_examples`, `log_every`). A misspelled or unknown setting, or a value of the wrong type,
+`max_train_examples`, `max_val_examples`, `log_every`, and the in-context and schedule settings below, whose
+defaults are the COCONUT recipe). A misspelled or unknown setting, or a value of the wrong type,
 is an error, so a typo can't silently fall back to a default or a wrong value on the cluster.
 """
 
-from dataclasses import asdict, dataclass, fields
+from dataclasses import MISSING, asdict, dataclass, fields
 from pathlib import Path
 from typing import get_args
 
@@ -16,6 +17,7 @@ import yaml
 METHODS = ("cot", "no_cot", "coconut")
 PRECISIONS = ("fp32", "bf16")
 SAVE_DTYPES = ("float32", "bfloat16")
+LR_SCHEDULES = ("constant", "cosine")
 
 # Settings that may change when a run is restarted; any other change is refused (see `check_same_run`)
 CHANGEABLE_ON_RESTART = {"num_epochs", "num_workers", "log_every"}
@@ -75,6 +77,15 @@ class TrainConfig:
     weight_decay: float = 0.01
     reset_optimizer: bool = False  # a new optimizer every epoch (COCONUT's configs)
     precision: str = "bf16"  # "bf16": autocast to bfloat16 on top of fp32 weights (John's code); "fp32"
+    lr_schedule: str = "constant"  # "constant" (the official code) or "cosine": down to 0 over the whole run
+    warmup_ratio: float = 0.0  # the share of the run's optimizer steps that raise the learning rate from 0 to lr
+    max_grad_norm: float | None = None  # clip the gradient to this norm before each step; None: no clipping
+
+    # In-context examples (lre.training.data.WithExamples). The defaults (none) are the COCONUT recipe.
+    context_max_shots: int = 0  # up to this many solved examples before each training problem
+    context_none_prob: float = 0.0  # the share of problems that get no examples; the rest get 1 to context_max_shots
+    context_thoughts: bool = False  # COCONUT: examples written with thoughts, as at its own stage; else answer only
+    val_shots: int = 0  # also score the validation answers with this many examples (logged, not used to choose)
 
     # Validation and checkpoints
     max_new_tokens: int = 64
@@ -108,6 +119,16 @@ class TrainConfig:
             raise ValueError(f"c_thought and max_latent_stage must be 0 for method {self.method!r}")
         if self.epochs_per_stage < 1 or self.gradient_accumulation_steps < 1:
             raise ValueError("epochs_per_stage and gradient_accumulation_steps must be at least 1")
+        if self.lr_schedule not in LR_SCHEDULES:
+            raise ValueError(f"lr_schedule must be one of {LR_SCHEDULES}, got {self.lr_schedule!r}")
+        if not 0 <= self.warmup_ratio < 1 or not 0 <= self.context_none_prob <= 1:
+            raise ValueError("warmup_ratio must be in [0, 1) and context_none_prob in [0, 1]")
+        if self.max_grad_norm is not None and self.max_grad_norm <= 0:
+            raise ValueError("max_grad_norm must be positive (or None for no clipping)")
+        if self.context_max_shots < 0 or self.val_shots < 0:
+            raise ValueError("context_max_shots and val_shots can't be negative")
+        if self.context_thoughts and self.method != "coconut":
+            raise ValueError("context_thoughts is for COCONUT runs")
         if self.load_best_from and not (self.method == "coconut" and self.load_from_cot):
             raise ValueError("load_best_from is for COCONUT runs that start from a CoT run: set load_from_cot: true")
 
@@ -147,12 +168,15 @@ class TrainConfig:
         return self.method != "coconut" or stage > self.max_latent_stage
 
     def check_same_run(self, saved: dict) -> None:
-        """Raise if a restart's settings differ from the saved run's, except for CHANGEABLE_ON_RESTART."""
+        """Raise if a restart's settings differ from the saved run's, except for CHANGEABLE_ON_RESTART. A setting the
+        saved run doesn't have (it was added to the code later) counts as its default."""
         current = self.to_dict()
+        defaults = {f.name: f.default for f in fields(self) if f.default is not MISSING}
+        saved = {k: saved.get(k, defaults.get(k)) for k in current}
         changed = {
-            k: (saved.get(k), current[k])
+            k: (saved[k], current[k])
             for k in current
-            if k not in CHANGEABLE_ON_RESTART and saved.get(k) != current[k]
+            if k not in CHANGEABLE_ON_RESTART and saved[k] != current[k]
         }
         if changed:
             details = ", ".join(f"{k}: {old!r} -> {new!r}" for k, (old, new) in changed.items())

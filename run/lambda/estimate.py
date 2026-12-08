@@ -2,6 +2,7 @@
 
     python run/lambda/estimate.py                 # after python run/lambda/pilot_llama.py
     python run/lambda/estimate.py --price 2.59    # the $ per hour of the GPU the pilot ran on
+    python run/lambda/estimate.py --pilot pilot-llama-3.2-1b-icl --full full-llama-3.2-1b-icl
 
 Assumes the full Llama runs use the schedule of configs/full-llama-3.2-1b/ (epochs, curriculum, validation) on all of
 GSM8k-Aug, and that task 2 then tests each model on MATH and on E2H-GSM8K with every number of examples in SHOTS
@@ -29,7 +30,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 from lre.training.config import TrainConfig  # noqa: E402
 from lre.training.loop import read_log  # noqa: E402
 
-PILOT_SUITE = "pilot-llama-3.2-1b"
+PILOT_SUITE = "pilot-llama-3.2-1b"  # the defaults; --pilot and --full change them
 FULL_SUITE = "full-llama-3.2-1b"
 STEP_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)  (\S+)(.*)$")
 TEST_FILES = {"math": "data/math.json", "e2h": "data/e2h_gsm8k.json"}
@@ -99,7 +100,10 @@ def seconds_per_problem() -> dict[tuple[str, str], float]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--price", type=float, default=1.99, help="$ per GPU-hour of the GPU the pilot ran on")
+    parser.add_argument("--pilot", default=PILOT_SUITE, help="the pilot suite (configs/<suite>/, logs/<suite>.log)")
+    parser.add_argument("--full", default=FULL_SUITE, help="the suite to estimate (configs/<suite>/)")
     args = parser.parse_args()
+    globals().update(PILOT_SUITE=args.pilot, FULL_SUITE=args.full)
 
     try:
         import torch
@@ -107,7 +111,7 @@ def main() -> None:
         gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "no GPU here"
     except ImportError:
         gpu = "unknown"
-    print(f"Estimate for task 2 with Llama 3.2 1B ({gpu}; only valid for the GPU the pilot ran on)\n")
+    print(f"Estimate for {FULL_SUITE} from {PILOT_SUITE} ({gpu}; only valid for the GPU the pilot ran on)\n")
 
     per_problem = seconds_per_problem()
     total = 0.0

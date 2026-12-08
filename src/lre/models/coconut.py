@@ -70,21 +70,16 @@ class PlainLM(nn.Module):
 def thought_positions(input_ids: torch.Tensor, latent_id: int) -> list[list[int]]:
     """Each row's `<|latent|>` positions, in order.
 
-    Raises ValueError unless every row's thoughts are consecutive and start at the same position, after at least
-    one token. This is how `Collator` lays out a batch, and `Coconut.forward` relies on it: each pass computes one
-    thought for the whole batch. (John's code assumes the same layout without checking it.)
+    Raises ValueError if a row starts with a thought (it needs a hidden state before it). Any other layout works:
+    `Coconut.forward` takes one pass per column that holds a thought in some row, so a batch laid out by
+    `Collator` (each block of thoughts in the same columns in every row) takes one pass per thought.
     """
     positions = [[] for _ in range(input_ids.shape[0])]
     for row, pos in (input_ids == latent_id).nonzero().tolist():  # row by row, positions in order
         positions[row].append(pos)
 
-    starts = {p[0] for p in positions if p}
-    consecutive = all(p == list(range(p[0], p[0] + len(p))) for p in positions if p)
-    if len(starts) > 1 or not consecutive or 0 in starts:
-        raise ValueError(
-            "each row's thoughts must be consecutive, after at least one token, and start at the same position in "
-            "every row: build the batch with lre.training.data.Collator"
-        )
+    if any(p and p[0] == 0 for p in positions):
+        raise ValueError("a row starts with a thought, which needs a hidden state before it")
     return positions
 
 
@@ -92,9 +87,11 @@ class Coconut(nn.Module):
     """A causal LM with continuous thoughts (COCONUT).
 
     The input vector at each `<|latent|>` position is replaced by the last-layer hidden state of the position before
-    it. A batch whose rows have at most n thoughts takes n + 1 passes through the model: the first runs up to the
-    first thought, each of the next n - 1 computes one more thought, and the last runs from the last thought to the
-    end. The key/value cache carries everything already computed, and gradients flow back through every thought.
+    it. A batch whose thoughts sit in n columns takes n + 1 passes through the model: the first runs up to the
+    first thought column, each of the next n - 1 runs up to the next one, and the last runs from the last thought to
+    the end. With one block of thoughts per row, laid out by `Collator`, that is one pass per thought, as in the
+    official code; examples written with thoughts add their thoughts' columns. The key/value cache carries
+    everything already computed, and gradients flow back through every thought.
 
     Like `PlainLM`, the wrapped model is `self.base_causallm`. The input embedding table is also registered as
     `self.embedding` (the same tensor), so a checkpoint has the same keys as one from John's code, and either code
@@ -116,12 +113,11 @@ class Coconut(nn.Module):
             position_ids = torch.arange(input_ids.shape[1], device=input_ids.device).expand_as(input_ids)
 
         positions = thought_positions(input_ids, self.latent_token_id)
-        n_thoughts = max(len(p) for p in positions)
+        columns = sorted({pos for p in positions for pos in p})
         inputs_embeds = self.embedding(input_ids)
 
-        # Pass k computes the positions [start, end): up to the k-th thought (exclusive), then the rest
-        first = next((p[0] for p in positions if p), 0)
-        ends = [first + k for k in range(n_thoughts)] + [input_ids.shape[1]]
+        # Pass k computes the positions [start, end): up to the k-th thought column (exclusive), then the rest
+        ends = columns + [input_ids.shape[1]]
 
         hidden_parts, cache, start = [], None, 0
         for k, end in enumerate(ends):
@@ -135,10 +131,10 @@ class Coconut(nn.Module):
             hidden_parts.append(out.last_hidden_state)
             cache = out.past_key_values
 
-            if k < n_thoughts:
-                # Fill thought k (at position `end`) of every row that has one with the hidden state just before it.
-                # index_put makes a new tensor, so the vectors used by earlier passes stay as they were.
-                rows = torch.tensor([i for i, p in enumerate(positions) if len(p) > k], device=input_ids.device)
+            if k < len(columns):
+                # Fill the thought in column `end` of every row that has one there with the hidden state just before
+                # it. index_put makes a new tensor, so the vectors used by earlier passes stay as they were.
+                rows = (input_ids[:, end] == self.latent_token_id).nonzero().flatten()
                 fed = out.last_hidden_state[rows, -1].to(inputs_embeds.dtype)
                 inputs_embeds = inputs_embeds.index_put((rows, torch.full_like(rows, end)), fed)
             start = end

@@ -1,7 +1,12 @@
-"""Copy one suite's finished runs from Lambda into this repo's folders and check every file. Run on the Mac, from
-anywhere:
+"""Copy one suite's finished runs from the GPU machine (Lambda or vast.ai) into this repo's folders and check every
+file. Run on the Mac, from anywhere:
 
     python run/lambda/save_results.py full-llama-3.2-1b --ip 150.136.64.243
+    python run/lambda/save_results.py full-llama-3.2-1b-icl --vast --ip 213.181.111.2 --port 41234
+
+Lambda: user ubuntu, the repo at /lambda/nfs/lre/latent-reasoning-evaluation, the key ~/.ssh/macbook-lambda.pem.
+vast.ai (--vast): user root, the repo at ~/latent-reasoning-evaluation, your usual SSH key; take the IP and port from
+the instance's "Direct ssh connect" line (ssh -p <port> root@<ip>). --user, --root and --key change any of these.
 
 Copies, for the suite (easy-gpt2, full-gpt2, full-llama-3.2-1b, ...):
     checkpoints/gsm-<method>-<suite>/   each model's log, config and best checkpoint (the one its answers came from)
@@ -10,17 +15,18 @@ Copies, for the suite (easy-gpt2, full-gpt2, full-llama-3.2-1b, ...):
     logs/                               into logs/<suite>/ (every job log on the instance)
 Add:
     --all          every checkpoint and resume state too
-    --no-weights   no checkpoints or resume states (they stay on the Lambda filesystem), when the Mac is short of space
+    --no-weights   no checkpoints or resume states (they stay on the GPU machine), when the Mac is short of space
     --ssd NAME     to an external drive (its name in Finder) instead of the repo; always every checkpoint
 
-Only reads from Lambda, and stops if a job is still running there or if Lambda's data files differ from the Mac's. If
-it stops, run the same command again: files already copied are skipped. The copy is safe only once it prints
-"ALL FILES OK".
+Only reads from the GPU machine, and stops if a job is still running there or if its data files differ from the Mac's.
+If it stops, run the same command again: files already copied are skipped. The copy is safe only once it prints
+"ALL FILES OK". The GPU machine needs rsync (run/lambda/install.sh installs it).
 """
 
 import argparse
 import hashlib
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -31,6 +37,8 @@ METHODS = ("cot", "no-cot", "coconut")
 # The models must have been trained on the same problems as the Mac's other results
 DATA_FILES = ("data/calibration.json", "data/coconut/train.json", "data/coconut/train_full.json")
 SPARE = 5e9  # always leave this much free
+LAMBDA = {"user": "ubuntu", "root": "/lambda/nfs/lre/latent-reasoning-evaluation", "key": "~/.ssh/macbook-lambda.pem"}
+VAST = {"user": "root", "root": "~/latent-reasoning-evaluation", "key": None}  # None: ssh's own keys
 
 
 def sha256(path: Path) -> str:
@@ -54,15 +62,23 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("suite", help="easy-gpt2, full-gpt2, full-llama-3.2-1b, ...")
     parser.add_argument("--ip", required=True)
+    parser.add_argument("--vast", action="store_true", help="a vast.ai instance instead of Lambda")
+    parser.add_argument("--port", type=int, default=22, help="the SSH port (vast.ai gives one per instance)")
+    parser.add_argument("--user", help="the SSH user (default: ubuntu on Lambda, root on vast.ai)")
+    parser.add_argument("--root", help="the repo's folder on the GPU machine (default: see above)")
     parser.add_argument("--ssd", help="copy to this drive instead of the repo")
     parser.add_argument("--all", action="store_true", help="every checkpoint, not only the best ones")
     parser.add_argument("--no-weights", action="store_true",
-                        help="no checkpoints or resume states (they stay on the Lambda filesystem): everything else")
-    parser.add_argument("--key", default=os.path.expanduser("~/.ssh/macbook-lambda.pem"))
-    parser.add_argument("--root", default="/lambda/nfs/lre/latent-reasoning-evaluation", help=argparse.SUPPRESS)
+                        help="no checkpoints or resume states (they stay on the GPU machine): everything else")
+    parser.add_argument("--key", help="the SSH key file (default: ~/.ssh/macbook-lambda.pem on Lambda; ssh's own "
+                                      "keys on vast.ai)")
     parser.add_argument("--repo", type=Path, default=REPO, help=argparse.SUPPRESS)  # for tests
     parser.add_argument("--spare", type=float, default=SPARE, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    preset = VAST if args.vast else LAMBDA
+    args.user, args.root = args.user or preset["user"], args.root or preset["root"]
+    args.key = args.key or preset["key"]
+    where = "vast.ai" if args.vast else "Lambda"
 
     if sys.version_info < (3, 11):
         raise SystemExit("needs Python 3.11 or newer:  conda activate lre")
@@ -76,31 +92,39 @@ def main() -> None:
         if not (dest / "pyproject.toml").exists():
             raise SystemExit(f"{dest} isn't the repo")
 
-    host = f"ubuntu@{args.ip}"
-    shell = ["ssh", "-i", args.key]
+    host = f"{args.user}@{args.ip}"
+    shell = ["ssh", "-p", str(args.port)]
+    if args.key:
+        key = Path(args.key).expanduser()
+        if not key.exists():
+            raise SystemExit(f"SSH key {key} not found: give the right one with --key")
+        shell += ["-i", str(key)]
 
     def lambda_run(command: str, send: str = "") -> str:
         result = subprocess.run([*shell, host, f"cd {args.root} && {command}"], input=send, stdout=subprocess.PIPE,
                                 text=True)
         if result.returncode:
-            raise SystemExit("that failed on Lambda (see the message above)")
+            raise SystemExit(f"that failed on {where} (see the message above)")
         return result.stdout
+
+    if not lambda_run("command -v rsync || true").strip():
+        raise SystemExit(f"rsync isn't installed on {where}: run there  apt-get install -y rsync  (or install.sh)")
 
     # Finished: no job holds the lock (run/lambda/common.py), and the suite has its tables
     if lambda_run("flock -n /tmp/lre-job.lock true && echo free || echo busy").strip() != "free":
-        raise SystemExit("a job is still running on Lambda: wait until it prints OK. Nothing was copied")
+        raise SystemExit(f"a job is still running on {where}: wait until it prints OK. Nothing was copied")
     runs = [f"gsm-{m}-{args.suite}" for m in METHODS]
     found = lambda_run(f"ls -d {' '.join(f'checkpoints/{r}' for r in runs)} results/{args.suite} 2>/dev/null || true")
     missing = [p for p in [*(f"checkpoints/{r}" for r in runs), f"results/{args.suite}"] if p not in found.split()]
     if missing:
-        raise SystemExit(f"not on Lambda: {', '.join(missing)}. Nothing was copied")
+        raise SystemExit(f"not on {where}: {', '.join(missing)}. Nothing was copied")
 
     # Same data as the Mac's (skipped for files the Mac doesn't have, e.g. on a new Mac)
     remote_sums = dict(reversed(line.split()) for line in lambda_run(f"sha256sum {' '.join(DATA_FILES)}").splitlines())
     for name in DATA_FILES:
         local = args.repo / name
         if local.exists() and sha256(local) != remote_sums[name]:
-            raise SystemExit(f"{name} on Lambda differs from the Mac's: these models were trained on other data")
+            raise SystemExit(f"{name} on {where} differs from the Mac's: these models were trained on other data")
 
     subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])  # keep the Mac awake until this ends
 
@@ -119,7 +143,7 @@ def main() -> None:
                                                           or Path(n).name == "resume_state.pt")
     if args.no_weights:
         sizes = {n: s for n, s in sizes.items() if not weights(n)}
-        print("No checkpoints or resume states: they stay on the Lambda filesystem")
+        print(f"No checkpoints or resume states: they stay on {where}")
     elif not (args.all or args.ssd):
         for line in lambda_run(f"grep -H '\"epoch\"' {' '.join(f'outputs/{r}/*/meta.json' for r in runs)}").splitlines():
             path, value = line.split(":", 1)
@@ -127,7 +151,7 @@ def main() -> None:
         wanted = {f"checkpoints/{run}/{c}" for run, cs in best.items() for c in cs}
         not_found = sorted(set(runs) - set(best)) + sorted(wanted - set(sizes))
         if not_found:
-            raise SystemExit(f"best checkpoints not found on Lambda: {not_found}")
+            raise SystemExit(f"best checkpoints not found on {where}: {not_found}")
         sizes = {n: s for n, s in sizes.items() if n in wanted or not weights(n)}
         print("Best checkpoints:", ", ".join(sorted(w.removeprefix("checkpoints/") for w in wanted)))
 
@@ -141,11 +165,11 @@ def main() -> None:
     if free - to_copy < args.spare:
         raise SystemExit(f"not enough space: {args.spare / 1e9:.0f} GB should stay free. Nothing was copied")
 
-    print("Making the fingerprints on Lambda (several minutes) ...", flush=True)
+    print(f"Making the fingerprints on {where} (several minutes) ...", flush=True)
     listing = lambda_run("xargs -0 sha256sum", send="\0".join(sizes))
     sums = {name: digest for digest, name in (line.split(maxsplit=1) for line in listing.splitlines())}
     if set(sums) != set(sizes):
-        raise SystemExit("the files on Lambda changed meanwhile: is something still running there?")
+        raise SystemExit(f"the files on {where} changed meanwhile: is something still running there?")
 
     for part in parts:
         target = place(part + "/x").parent
@@ -156,7 +180,7 @@ def main() -> None:
             filters = [f"--include=/{c}" for c in sorted(best.get(run, ()))]
             filters += ["--exclude=checkpoint_*", "--exclude=resume_state.pt"]
         print(f"Copying {part}/ to {target}", flush=True)
-        copied = subprocess.run(["rsync", "-rt", "--partial", "--progress", "-e", " ".join(shell), *filters,
+        copied = subprocess.run(["rsync", "-rt", "--partial", "--progress", "-e", shlex.join(shell), *filters,
                                  f"{host}:{args.root}/{part}/", f"{target}/"])
         if copied.returncode:
             raise SystemExit("the copy stopped. Run the same command again to continue")

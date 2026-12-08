@@ -9,9 +9,11 @@ import pandas as pd
 from lre.metrics import wilson_interval
 
 
-def output_dir(root: str | Path, run: str, data: str, shots: int = 0) -> Path:
-    """outputs/<run>/e2h, outputs/<run>/calibration, outputs/<run>/math-4shot, outputs/<run>/e2h-4shot, ..."""
-    return Path(root) / run / (f"{data}-{shots}shot" if data == "math" or shots else data)
+def output_dir(root: str | Path, run: str, data: str, shots: int = 0, variant: str = "") -> Path:
+    """outputs/<run>/e2h, outputs/<run>/calibration, outputs/<run>/math-4shot, outputs/<run>/e2h-4shot, ...; with a
+    `variant` (COCONUT's examples written with thoughts: "thoughts"), outputs/<run>/e2h-4shot-thoughts."""
+    name = f"{data}-{shots}shot" if data == "math" or shots else data
+    return Path(root) / run / (f"{name}-{variant}" if variant else name)
 
 
 def load_predictions(folder: str | Path) -> pd.DataFrame:
