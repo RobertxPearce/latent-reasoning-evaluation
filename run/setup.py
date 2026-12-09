@@ -1,4 +1,4 @@
-"""Download GPT-2 and make data/. Once per instance, before anything else:  python run/lambda/setup.py"""
+"""Download GPT-2 and make data/. Once per instance, before anything else:  python run/setup.py"""
 
 import json
 import sys
@@ -21,10 +21,10 @@ elif __name__ == "__main__":
         old = json.loads(config.read_text()).get("n_calibration", 0)
         if old != N_CALIBRATION:
             raise SystemExit(
-                f"checkpoints/ holds models trained with N_CALIBRATION={old}, but run/slurm/config.sh says "
+                f"checkpoints/ holds models trained with N_CALIBRATION={old}, but run/common.py says "
                 f"{N_CALIBRATION}. Set it back, or move checkpoints/ and outputs/ away first."
             )
 
     with job("setup", offline=False, gpu=False) as run:
-        run("run/lambda/setup.py", DOWNLOAD)
+        run("run/setup.py", DOWNLOAD)
         run("scripts/prepare_data.py", "--n-calibration", N_CALIBRATION)

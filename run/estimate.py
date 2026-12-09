@@ -1,12 +1,12 @@
 """How long, and how much, task 2 with Llama 3.2 1B would take, from the Llama pilot's timings.
 
-    python run/lambda/estimate.py                 # after python run/lambda/pilot_llama.py
-    python run/lambda/estimate.py --price 2.59    # the $ per hour of the GPU the pilot ran on
-    python run/lambda/estimate.py --pilot pilot-llama-3.2-1b-icl --full full-llama-3.2-1b-icl
+    python run/estimate.py                 # after python run/pilots/pilot_llama.py
+    python run/estimate.py --price 2.59    # the $ per hour of the GPU the pilot ran on
+    python run/estimate.py --pilot pilot-llama-3.2-1b-icl --full full-llama-3.2-1b-icl
 
 Assumes the full Llama runs use the schedule of configs/full-llama-3.2-1b/ (epochs, curriculum, validation) on all of
 GSM8k-Aug, and that task 2 then tests each model on MATH and on E2H-GSM8K with every number of examples in SHOTS
-(run/slurm/config.sh), as run/lambda/task2_llama.py does.
+(run/common.py), as run/task2_icl/task2_llama.py does.
 
 Training: each epoch's measured training time (the pilot's last epoch at the same curriculum stage) times the ratio of
 full to pilot problems, plus validation scaled by the number of validation problems, plus building the epoch's data
@@ -51,7 +51,7 @@ def training_hours(method: str) -> tuple[float, float]:
     full_cfg = TrainConfig.from_yaml(REPO_ROOT / f"configs/{FULL_SUITE}/gsm-{method}.yaml")
     log = read_log(REPO_ROOT / pilot_cfg.save_path / pilot_cfg.name)
     if not log or "train_seconds" not in log[max(log)]:
-        raise SystemExit(f"no timings for {pilot_cfg.name}: run python run/lambda/pilot_llama.py first")
+        raise SystemExit(f"no timings for {pilot_cfg.name}: run python run/pilots/pilot_llama.py first")
 
     # The pilot's last epoch at each stage (the first epoch of a run also warms up the GPU)
     measured = {stage_key(pilot_cfg, r["stage"]): r for _, r in sorted(log.items())}
@@ -79,28 +79,30 @@ def training_hours(method: str) -> tuple[float, float]:
 
 
 def seconds_per_problem() -> dict[tuple[str, str], float]:
-    """{(method, data): seconds per problem} from the predict steps in logs/pilot-llama-3.2-1b.log."""
-    path = REPO_ROOT / f"logs/{PILOT_SUITE}.log"
-    if not path.exists():
-        raise SystemExit(f"{path} not found: run python run/lambda/pilot_llama.py first")
-    steps = [m.groups() for m in map(STEP_LINE.match, path.read_text().splitlines()) if m]
+    """{(method, data): seconds per problem} from the pilot's predict steps, in any job log in logs/ (the pilot's own
+    is logs/pilot_llama.log or logs/pilot_llama_icl.log; before run/ was reorganized, logs/<pilot suite>.log)."""
+    paths = sorted((REPO_ROOT / "logs").glob("*.log"))
     per = defaultdict(list)
-    for (start, script, args), (end, _, _) in zip(steps, steps[1:]):
-        if script != "scripts/predict.py":
-            continue
-        argv = args.split()
-        method = argv[0].removeprefix("gsm-").removesuffix(f"-{PILOT_SUITE}")
-        data, limit = argv[argv.index("--data") + 1], int(argv[argv.index("--limit") + 1])
-        took = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
-        if took < 2 * 3600:  # longer: the job stopped there and was started again later
-            per[(method, data)].append(took / limit)
+    for path in paths:
+        steps = [m.groups() for m in map(STEP_LINE.match, path.read_text(errors="replace").splitlines()) if m]
+        for (start, script, args), (end, _, _) in zip(steps, steps[1:]):
+            argv = args.split()
+            if script != "scripts/predict.py" or not argv[0].endswith(f"-{PILOT_SUITE}"):
+                continue
+            method = argv[0].removeprefix("gsm-").removesuffix(f"-{PILOT_SUITE}")
+            data, limit = argv[argv.index("--data") + 1], int(argv[argv.index("--limit") + 1])
+            took = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
+            if took < 2 * 3600:  # longer: the job stopped there and was started again later
+                per[(method, data)].append(took / limit)
+    if not per:
+        raise SystemExit(f"no timed tests of {PILOT_SUITE} in logs/: run its pilot first (run/pilots/)")
     return {k: sum(v) / len(v) for k, v in per.items()}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--price", type=float, default=1.99, help="$ per GPU-hour of the GPU the pilot ran on")
-    parser.add_argument("--pilot", default=PILOT_SUITE, help="the pilot suite (configs/<suite>/, logs/<suite>.log)")
+    parser.add_argument("--pilot", default=PILOT_SUITE, help="the pilot suite (configs/<suite>/)")
     parser.add_argument("--full", default=FULL_SUITE, help="the suite to estimate (configs/<suite>/)")
     args = parser.parse_args()
     globals().update(PILOT_SUITE=args.pilot, FULL_SUITE=args.full)

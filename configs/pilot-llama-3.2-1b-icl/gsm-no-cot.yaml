@@ -1,5 +1,5 @@
 # PILOT of configs/full-llama-3.2-1b-icl/: same settings (except the batch) on 4,000 problems, to check that it runs and fits in memory
-# and to time it for run/lambda/estimate.py. The accuracies mean nothing.
+# and to time it for run/estimate.py. The accuracies mean nothing.
 # Batch 8 x 16 (128 per optimizer step), as the pilot ran on an A100 80 GB (peak 35.8 GB); on an A100 40 GB use 4 x 32.
 #   python scripts/train.py configs/pilot-llama-3.2-1b-icl/gsm-no-cot.yaml
 name: gsm-no-cot-pilot-llama-3.2-1b-icl

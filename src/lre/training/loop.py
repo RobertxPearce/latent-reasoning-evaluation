@@ -492,7 +492,7 @@ def train(cfg: TrainConfig, device: torch.device | str = "auto") -> Path:
 
         record["checkpoint_saved"] = saved_checkpoint
         record["seconds"] = round(time.time() - epoch_start, 1)
-        # For run/lambda/estimate.py: training (batches only, without saving) and validation (loss and answers)
+        # For run/estimate.py: training (batches only, without saving) and validation (loss and answers)
         record["train_seconds"] = round(train_seconds, 1)
         record["val_seconds"] = round(time.time() - val_start, 1)
         record["n_batches"] = len(train_loader)

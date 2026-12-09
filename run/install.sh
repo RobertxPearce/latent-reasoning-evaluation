@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # First step on a new Lambda (or vast.ai) instance: conda and the `lre` environment. Run from the repo root:
-#   bash run/lambda/install.sh
+#   bash run/install.sh
 #   source ~/miniforge3/bin/activate lre
 # This one is bash because it installs the Python that the other scripts run on.
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # vast.ai's images (root, no sudo) may lack these; Lambda has them. rsync: save_results.py copies with it
 missing=$(for tool in wget rsync tmux; do command -v $tool >/dev/null || echo $tool; done)

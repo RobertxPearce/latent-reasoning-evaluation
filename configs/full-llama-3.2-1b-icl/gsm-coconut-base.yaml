@@ -4,7 +4,7 @@
 # (resume: 1, with a warning that no checkpoint is loaded) and begins at stage 1 from the pretrained weights, with
 # the thought tokens initialized as for a CoT start. Comparing it with gsm-coconut.yaml shows what the CoT stage does
 # for accuracy and for using in-context examples. Not part of the suite's three runs: run it on its own with
-#   python run/lambda/coconut_base_llama_icl.py
+#   python run/task2_icl/task2_llama_icl_coconut_base.py
 # (~18 h of training on an A100 80 GB, as gsm-coconut.yaml's stages 1-4, plus its Task 2 tests)
 #   python scripts/train.py configs/full-llama-3.2-1b-icl/gsm-coconut-base.yaml
 name: gsm-coconut-base-full-llama-3.2-1b-icl

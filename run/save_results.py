@@ -1,8 +1,8 @@
 """Copy one suite's finished runs from the GPU machine (Lambda or vast.ai) into this repo's folders and check every
 file. Run on the Mac, from anywhere:
 
-    python run/lambda/save_results.py full-llama-3.2-1b --ip 150.136.64.243
-    python run/lambda/save_results.py full-llama-3.2-1b-icl --vast --ip 213.181.111.2 --port 41234
+    python run/save_results.py full-llama-3.2-1b --ip 150.136.64.243
+    python run/save_results.py full-llama-3.2-1b-icl --vast --ip 213.181.111.2 --port 41234
 
 Lambda: user ubuntu, the repo at /lambda/nfs/lre/latent-reasoning-evaluation, the key ~/.ssh/macbook-lambda.pem.
 vast.ai (--vast): user root, the repo at ~/latent-reasoning-evaluation, your usual SSH key; take the IP and port from
@@ -21,7 +21,7 @@ Add:
 
 Only reads from the GPU machine, and stops if a job is still running there or if its data files differ from the Mac's.
 If it stops, run the same command again: files already copied are skipped. The copy is safe only once it prints
-"ALL FILES OK". The GPU machine needs rsync (run/lambda/install.sh installs it).
+"ALL FILES OK". The GPU machine needs rsync (run/install.sh installs it).
 """
 
 import argparse
@@ -33,9 +33,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[1]
 METHODS = ("cot", "no-cot", "coconut")
-OPTIONAL_METHODS = ("coconut-base",)  # copied too when the GPU machine has them (coconut_base_llama_icl.py)
+OPTIONAL_METHODS = ("coconut-base",)  # copied too when the GPU machine has them (task2_llama_icl_coconut_base.py)
 # The models must have been trained on the same problems as the Mac's other results
 DATA_FILES = ("data/calibration.json", "data/coconut/train.json", "data/coconut/train_full.json")
 SPARE = 5e9  # always leave this much free
@@ -112,7 +112,7 @@ def main() -> None:
     if not lambda_run("command -v rsync || true").strip():
         raise SystemExit(f"rsync isn't installed on {where}: run there  apt-get install -y rsync  (or install.sh)")
 
-    # Finished: no job holds the lock (run/lambda/common.py), and the suite has its tables
+    # Finished: no job holds the lock (run/common.py), and the suite has its tables
     if lambda_run("flock -n /tmp/lre-job.lock true && echo free || echo busy").strip() != "free":
         raise SystemExit(f"a job is still running on {where}: wait until it prints OK. Nothing was copied")
     runs = [f"gsm-{m}-{args.suite}" for m in METHODS]

@@ -1,42 +1,40 @@
-"""Shared by the scripts in run/lambda/: the steps of the three tasks, and how each step is run."""
+"""Shared by the scripts in run/: the settings, the steps of the three tasks, and how each step is run.
+
+The scripts in run/<task>/ and run/pilots/ import this file with two lines at their top, which put run/ on the path.
+"""
 
 from __future__ import annotations  # an old Python should reach the message about it, in `job`
 
 import fcntl
 import json
 import os
-import re
 import subprocess
 import sys
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[1]
 METHODS = ("cot", "no-cot", "coconut")  # COCONUT last: it starts from the CoT model
 
+# Problems held out for task 3's probes. 0: no held-out problems, the probes are cross-validated inside E2H.
+# Decide before training: changing it changes the training data, so every model must be trained again.
+N_CALIBRATION = 5000
 
-def setting(name: str) -> str:
-    """A setting from run/slurm/config.sh, so that Lambda and the cluster always use the same ones."""
-    text = (REPO_ROOT / "run/slurm/config.sh").read_text()
-    match = re.search(rf'^{name}="?([^"#\n]*)"?', text, re.MULTILINE)
-    if match is None:
-        raise SystemExit(f"{name} not found in run/slurm/config.sh")
-    return match.group(1).strip()
-
-
-N_CALIBRATION = int(setting("N_CALIBRATION"))
-SHOTS = setting("SHOTS").split()
+# Task 2: numbers of in-context examples
+SHOTS = ["0", "1", "2", "4"]
 
 
 @contextmanager
-def job(name: str, offline: bool = True, gpu: bool = True):
+def job(name: str | None = None, offline: bool = True, gpu: bool = True):
     """Gives a function that runs one Python file: run("scripts/train.py", "configs/easy-gpt2/gsm-cot.yaml").
 
-    Everything is shown on the screen and added to logs/<name>.log. The first step that fails stops the job. Prints
+    Everything is shown on the screen and added to logs/<name>.log, by default the name of the script that was started
+    (run/task2_icl/task2_llama_icl.py: logs/task2_llama_icl.log). The first step that fails stops the job. Prints
     "<NAME> OK" at the end, only if every step worked. Only one job can run at a time: two would write to the same
     folders. `offline`: use the files setup.py downloaded.
     """
+    name = name or Path(sys.argv[0]).stem
     os.chdir(REPO_ROOT)  # so it can be started from any folder
     if sys.version_info[:2] != (3, 12):
         raise SystemExit("wrong Python. Run first:  source ~/miniforge3/bin/activate lre")
@@ -92,11 +90,11 @@ def check_data() -> None:
     """Stop unless setup.py has finished, with the current N_CALIBRATION."""
     data = REPO_ROOT / "data"
     if not (data / "math_demos.json").exists() or not (data / "config.json").exists():
-        raise SystemExit("data/ isn't ready. Run first:  python run/lambda/setup.py")
+        raise SystemExit("data/ isn't ready. Run first:  python run/setup.py")
     made_with = json.loads((data / "config.json").read_text()).get("n_calibration", 0)
     if made_with != N_CALIBRATION:
         raise SystemExit(
-            f"data/ was made with N_CALIBRATION={made_with}, but run/slurm/config.sh says {N_CALIBRATION}. Set it back, "
+            f"data/ was made with N_CALIBRATION={made_with}, but run/common.py says {N_CALIBRATION}. Set it back, "
             "or make the data again (which means training every model again)."
         )
 

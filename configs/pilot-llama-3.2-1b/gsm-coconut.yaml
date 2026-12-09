@@ -1,4 +1,4 @@
-# LLAMA PILOT: measures speed and memory of Llama 3.2 1B, for run/lambda/estimate.py. The numbers mean nothing.
+# LLAMA PILOT: measures speed and memory of Llama 3.2 1B, for run/estimate.py. The numbers mean nothing.
 # Same settings as configs/pilot-gpt2/ (the GPT-2 recipe), with Llama and 4,000 problems so the timing is steadier.
 name: gsm-coconut-pilot-llama-3.2-1b
 method: coconut
