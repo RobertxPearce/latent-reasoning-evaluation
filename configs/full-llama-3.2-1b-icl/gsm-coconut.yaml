@@ -8,8 +8,8 @@
 #   3. COCONUT's examples are written with thoughts, as at the problem's own stage (context_thoughts):
 #      the model fills each example's thoughts with its own hidden states, so the examples show its own way
 #      of solving. Validation also scores answers with 2 examples.
-# Batch 4 x 32 (128 per optimizer step, as before): with examples, sequences are ~2.2x longer on average and a padded
-# batch of 8 reaches ~535 tokens, which may not fit an A100 40 GB (the pilot measures the peak).
+# Batch 16 x 8 (128 per optimizer step, as before), run on an A100 80 GB: with examples, sequences are ~2.2x longer
+# on average. The pilot peaked at 35.8 GB with batches of 8; on an A100 40 GB use 4 x 32.
 #   python scripts/train.py configs/full-llama-3.2-1b-icl/gsm-coconut.yaml
 name: gsm-coconut-full-llama-3.2-1b-icl
 method: coconut
@@ -25,8 +25,8 @@ pad_latent_to_max: true
 
 seed: 0
 num_epochs: 5
-batch_size_training: 4
-gradient_accumulation_steps: 32  # 4 x 32 = 128 per step
+batch_size_training: 16
+gradient_accumulation_steps: 8  # 16 x 8 = 128 per step
 lr: 0.00002
 weight_decay: 0.01
 reset_optimizer: true

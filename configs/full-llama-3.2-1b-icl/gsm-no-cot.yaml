@@ -6,8 +6,8 @@
 #   2. Gentler optimization: lr 2e-5 (was 1e-4, the official GPT-2 value) with 3% warm-up, a cosine schedule and
 #      gradient clipping at 1.0. CODI's appendix trains COCONUT on Llama-3.2-1B at 1e-5.
 #   3. Validation also scores answers with 2 examples (val_accuracy_shots in log.jsonl).
-# Batch 4 x 32 (128 per optimizer step, as before): with examples, sequences are ~2.2x longer on average and a padded
-# batch of 8 reaches ~535 tokens, which may not fit an A100 40 GB (the pilot measures the peak).
+# Batch 16 x 8 (128 per optimizer step, as before), run on an A100 80 GB: with examples, sequences are ~2.2x longer
+# on average. The pilot peaked at 35.8 GB with batches of 8; on an A100 40 GB use 4 x 32.
 #   python scripts/train.py configs/full-llama-3.2-1b-icl/gsm-no-cot.yaml
 name: gsm-no-cot-full-llama-3.2-1b-icl
 method: no_cot
@@ -18,8 +18,8 @@ save_path: checkpoints
 
 seed: 0
 num_epochs: 3
-batch_size_training: 4
-gradient_accumulation_steps: 32  # 4 x 32 = 128 per step
+batch_size_training: 16
+gradient_accumulation_steps: 8  # 16 x 8 = 128 per step
 lr: 0.00002
 weight_decay: 0.01
 reset_optimizer: false

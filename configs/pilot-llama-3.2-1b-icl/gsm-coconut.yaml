@@ -1,5 +1,6 @@
-# PILOT of configs/full-llama-3.2-1b-icl/: same settings on 4,000 problems, to check that it runs and fits in memory
+# PILOT of configs/full-llama-3.2-1b-icl/: same settings (except the batch) on 4,000 problems, to check that it runs and fits in memory
 # and to time it for run/lambda/estimate.py. The accuracies mean nothing.
+# Batch 8 x 16 (128 per optimizer step), as the pilot ran on an A100 80 GB (peak 35.8 GB); on an A100 40 GB use 4 x 32.
 #   python scripts/train.py configs/pilot-llama-3.2-1b-icl/gsm-coconut.yaml
 name: gsm-coconut-pilot-llama-3.2-1b-icl
 method: coconut
@@ -15,8 +16,8 @@ pad_latent_to_max: true
 
 seed: 0
 num_epochs: 5
-batch_size_training: 4
-gradient_accumulation_steps: 32  # 4 x 32 = 128 per step
+batch_size_training: 8
+gradient_accumulation_steps: 16  # 8 x 16 = 128 per step
 lr: 0.00002
 weight_decay: 0.01
 reset_optimizer: true
