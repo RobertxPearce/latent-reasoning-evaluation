@@ -15,10 +15,10 @@ problems, with the same examples as Task 2 (held-out GSM8k-Aug problems, the sam
     python scripts/icl_checks.py eos eos_bos filler --device mps
     python scripts/icl_checks.py --summary
 
-Writes outputs/icl_checks/<run>/<check>-<shots>shot/ (predictions.jsonl, meta.json; no hidden states), with the run
-"base-<suite>" for the pretrained model. A finished folder is skipped, so this can be stopped and run again.
+Writes outputs/<suite>/icl_checks/<model>/<check>-<shots>shot/ (predictions.jsonl, meta.json; no hidden states), where
+<model> is cot, no-cot, coconut, or base for the pretrained model. A finished folder is skipped, so this can be stopped and run again.
 
---summary prints each check next to Task 2's results on the same problems (from outputs/<run>/e2h and e2h-<shots>shot)
+--summary prints each check next to Task 2's results on the same problems (from outputs/<suite>/<method>/e2h and e2h-<shots>shot)
 and writes results/<suite>/icl_checks.csv.
 """
 
@@ -87,7 +87,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("checks", nargs="*", choices=CHECKS, help="the checks to run")
     parser.add_argument("--summary", action="store_true", help="compare the finished checks with Task 2")
-    parser.add_argument("--suite", default="full-llama-3.2-1b", help="the runs gsm-{cot,no-cot,coconut}-<suite>")
+    parser.add_argument("--suite", default="full-llama-3.2-1b", help="the runs <suite>/{cot,no-cot,coconut}")
     parser.add_argument("--methods", nargs="+", choices=METHODS, default=METHODS, help="for eos, eos_bos and filler")
     parser.add_argument("--shots", type=int, nargs="+", default=None,
                         help="numbers of examples (default: 0 1 2 4 for base, 1 4 for the others)")
@@ -155,9 +155,9 @@ def run_checks(args, records) -> None:
     all_demos = json.loads((args.data_dir / "calibration.json").read_text())
     plans = []  # (check, run): base on the CoT run's starting model, the others on every method's best checkpoint
     if "base" in args.checks:
-        plans.append(("base", f"gsm-cot-{args.suite}"))
+        plans.append(("base", f"{args.suite}/cot"))
     for method in args.methods:
-        plans += [(check, f"gsm-{method}-{args.suite}") for check in args.checks if check != "base"]
+        plans += [(check, f"{args.suite}/{method}") for check in args.checks if check != "base"]
 
     loaded_run, parts = None, None
     for check, run in plans:
@@ -171,11 +171,11 @@ def run_checks(args, records) -> None:
             demos = [d for d in all_demos
                      if len(tokenizer.encode(few_shot_prefix(d, [d], 1, steps=True), add_special_tokens=False))
                      <= MAX_EXAMPLE_TOKENS]
-        name = f"base-{args.suite}" if check == "base" else run
+        name = f"{args.suite}/base" if check == "base" else run
         for shots in args.shots or DEFAULT_SHOTS[check]:
             if shots == 0 and check != "base":
                 continue  # without examples these checks are the Task 2 prompts
-            folder = args.outputs / "icl_checks" / name / f"{check}-{shots}shot"
+            folder = args.outputs / args.suite / "icl_checks" / name.split("/")[-1] / f"{check}-{shots}shot"
             settings = {"check": check, "run": name, "model": parts[0].model_id, "epoch": None if check == "base" else
                         parts[1], "shots": shots, "n": len(records), "max_new_tokens": args.max_new_tokens}
             print(f"{name} {check} {shots} shots on {len(records)} problems ({device})", flush=True)
@@ -197,15 +197,15 @@ def summarize(args, records) -> None:
         rows.append({"model": model, "check": check, "shots": shots, "n": row["n"], "accuracy": row["acc_strict"],
                      "low": row["acc_strict_low"], "high": row["acc_strict_high"], "answered": row["answered_rate"]})
 
-    checks_dir = args.outputs / "icl_checks"
+    checks_dir = args.outputs / args.suite / "icl_checks"
     for shots in DEFAULT_SHOTS["base"]:
-        add("base", "base", shots, checks_dir / f"base-{args.suite}" / f"base-{shots}shot")
+        add("base", "base", shots, checks_dir / "base" / f"base-{shots}shot")
     for method in METHODS:
-        run = f"gsm-{method}-{args.suite}"
+        run = f"{args.suite}/{method}"
         for shots in sorted({0, 1, 2, 4} | set(args.shots or [])):
             add(method, "task2 (blank line)", shots, output_dir(args.outputs, run, "e2h", shots))
             for check in ("eos", "eos_bos", "filler"):
-                add(method, check, shots, checks_dir / run / f"{check}-{shots}shot")
+                add(method, check, shots, checks_dir / method / f"{check}-{shots}shot")
     if not rows:
         raise SystemExit(f"nothing finished in {checks_dir} or the Task 2 outputs")
 

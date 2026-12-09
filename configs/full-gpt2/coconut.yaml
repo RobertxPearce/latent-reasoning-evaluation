@@ -1,8 +1,8 @@
 # COCONUT on all of GSM8k-Aug. Settings from John's configs/gsm-coconut.yaml (the paper's GPT-2
-# settings), with our data files. Starts from the best checkpoint of gsm-cot-full-gpt2, which must be finished.
+# settings), with our data files. Starts from the best checkpoint of full-gpt2/cot, which must be finished.
 # max_latent_stage: 3 is decided for the easy split (docs/implementation_differences.md, section 13).
-#   python scripts/train.py configs/full-gpt2/gsm-coconut.yaml
-name: gsm-coconut-full-gpt2
+#   python scripts/train.py configs/full-gpt2/coconut.yaml
+name: full-gpt2/coconut
 method: coconut
 train_path: data/coconut/train_full.json
 val_path: data/coconut/valid_full.json
@@ -28,7 +28,7 @@ val_gen_from_epoch: 13
 save_only_improve: false
 save_dtype: float32
 
-load_best_from: gsm-cot-full-gpt2
+load_best_from: full-gpt2/cot
 load_from_cot: true
 resume: 3
 

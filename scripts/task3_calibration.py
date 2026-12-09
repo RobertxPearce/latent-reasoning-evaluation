@@ -78,7 +78,7 @@ def main() -> None:
 
     rows, confidences = [], []
     for method in METHODS:
-        run = f"gsm-{method}-{args.suite}"
+        run = f"{args.suite}/{method}"
 
         def load(data, shots=0):
             folder = output_dir(args.outputs, run, data, shots)

@@ -1,10 +1,10 @@
 """
 Run a finished training run's best checkpoint on one set of problems and save its answers and hidden states.
 
-    python scripts/predict.py gsm-cot-easy-gpt2 --data e2h
-    python scripts/predict.py gsm-cot-full-gpt2 --data math --shots 4
-    python scripts/predict.py gsm-cot-full-gpt2 --data e2h --shots 4
-    python scripts/predict.py gsm-coconut-full-llama-3.2-1b-icl --data e2h --shots 4 --example-thoughts
+    python scripts/predict.py easy-gpt2/cot --data e2h
+    python scripts/predict.py full-gpt2/cot --data math --shots 4
+    python scripts/predict.py full-gpt2/cot --data e2h --shots 4
+    python scripts/predict.py full-llama-3.2-1b-icl/coconut --data e2h --shots 4 --example-thoughts
 
 Writes outputs/<run>/<data>/ (with examples, or for MATH, outputs/<run>/<data>-<shots>shot/):
 
@@ -30,7 +30,7 @@ DATA_FILES = {"e2h": "e2h_gsm8k.json", "calibration": "calibration.json", "math"
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("run", help="a run in --checkpoints, e.g. gsm-cot-easy-gpt2")
+    parser.add_argument("run", help="a run in --checkpoints, e.g. easy-gpt2/cot")
     parser.add_argument("--data", choices=sorted(DATA_FILES), required=True)
     # MATH's examples show only the answer. E2H's are held-out GSM8k-Aug problems: with the steps for CoT, only the
     # answer for No-CoT and COCONUT, as each was trained

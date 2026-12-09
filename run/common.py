@@ -27,7 +27,7 @@ SHOTS = ["0", "1", "2", "4"]
 
 @contextmanager
 def job(name: str | None = None, offline: bool = True, gpu: bool = True):
-    """Gives a function that runs one Python file: run("scripts/train.py", "configs/easy-gpt2/gsm-cot.yaml").
+    """Gives a function that runs one Python file: run("scripts/train.py", "configs/easy-gpt2/cot.yaml").
 
     Everything is shown on the screen and added to logs/<name>.log, by default the name of the script that was started
     (run/task2_icl/task2_llama_icl.py: logs/task2_llama_icl.log). The first step that fails stops the job. Prints
@@ -109,27 +109,27 @@ def limit_args(limit: int | None) -> list:
 def train(run, suite: str) -> None:
     check_data()
     for method in METHODS:
-        run("scripts/train.py", f"configs/{suite}/gsm-{method}.yaml")
+        run("scripts/train.py", f"configs/{suite}/{method}.yaml")
 
 
 def task1(run, suite: str = "easy-gpt2", limit: int | None = None) -> None:
     for method in METHODS:
-        run("scripts/predict.py", f"gsm-{method}-{suite}", "--data", "e2h", *limit_args(limit))
+        run("scripts/predict.py", f"{suite}/{method}", "--data", "e2h", *limit_args(limit))
     run("scripts/task1_generalization.py", "--suite", suite)
 
 
 def task2(run, suite: str = "full-gpt2", limit: int | None = None) -> None:
     for method in METHODS:
         for shots in SHOTS:
-            run("scripts/predict.py", f"gsm-{method}-{suite}", "--data", "math", "--shots", shots, *limit_args(limit))
+            run("scripts/predict.py", f"{suite}/{method}", "--data", "math", "--shots", shots, *limit_args(limit))
     run("scripts/task2_icl.py", "--suite", suite, "--shots", *SHOTS)
 
 
 def task3(run, suite: str, limit: int | None = None) -> None:
     for method in METHODS:
-        run("scripts/predict.py", f"gsm-{method}-{suite}", "--data", "e2h", *limit_args(limit))
+        run("scripts/predict.py", f"{suite}/{method}", "--data", "e2h", *limit_args(limit))
         if N_CALIBRATION > 0:
-            run("scripts/predict.py", f"gsm-{method}-{suite}", "--data", "calibration", *limit_args(limit))
+            run("scripts/predict.py", f"{suite}/{method}", "--data", "calibration", *limit_args(limit))
 
     fit = ["--fit-on", "calibration" if N_CALIBRATION > 0 else "cv"]
     if N_CALIBRATION > 0 and suite.startswith("easy-"):

@@ -47,8 +47,8 @@ def stage_key(cfg: TrainConfig, stage: int) -> int:
 
 def training_hours(method: str) -> tuple[float, float]:
     """(hours to train the full model, the pilot's peak GPU memory in GB)."""
-    pilot_cfg = TrainConfig.from_yaml(REPO_ROOT / f"configs/{PILOT_SUITE}/gsm-{method}.yaml")
-    full_cfg = TrainConfig.from_yaml(REPO_ROOT / f"configs/{FULL_SUITE}/gsm-{method}.yaml")
+    pilot_cfg = TrainConfig.from_yaml(REPO_ROOT / f"configs/{PILOT_SUITE}/{method}.yaml")
+    full_cfg = TrainConfig.from_yaml(REPO_ROOT / f"configs/{FULL_SUITE}/{method}.yaml")
     log = read_log(REPO_ROOT / pilot_cfg.save_path / pilot_cfg.name)
     if not log or "train_seconds" not in log[max(log)]:
         raise SystemExit(f"no timings for {pilot_cfg.name}: run python run/pilots/pilot_llama.py first")
@@ -87,9 +87,15 @@ def seconds_per_problem() -> dict[tuple[str, str], float]:
         steps = [m.groups() for m in map(STEP_LINE.match, path.read_text(errors="replace").splitlines()) if m]
         for (start, script, args), (end, _, _) in zip(steps, steps[1:]):
             argv = args.split()
-            if script != "scripts/predict.py" or not argv[0].endswith(f"-{PILOT_SUITE}"):
+            if script != "scripts/predict.py":
                 continue
-            method = argv[0].removeprefix("gsm-").removesuffix(f"-{PILOT_SUITE}")
+            run = argv[0]
+            if run.startswith(f"{PILOT_SUITE}/"):
+                method = run.removeprefix(f"{PILOT_SUITE}/")
+            elif run.startswith("gsm-") and run.endswith(f"-{PILOT_SUITE}"):  # logs from before the runs were renamed
+                method = run.removeprefix("gsm-").removesuffix(f"-{PILOT_SUITE}")
+            else:
+                continue
             data, limit = argv[argv.index("--data") + 1], int(argv[argv.index("--limit") + 1])
             took = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
             if took < 2 * 3600:  # longer: the job stopped there and was started again later

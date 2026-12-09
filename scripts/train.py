@@ -1,9 +1,9 @@
 """
 Train one run from a config file. Run from the repo root (the configs' paths are relative to it):
 
-    python scripts/train.py configs/easy-gpt2/gsm-cot.yaml
+    python scripts/train.py configs/easy-gpt2/cot.yaml
 
-Everything goes into <save_path>/<name>/ (checkpoints/gsm-cot-easy-gpt2/ for the example). Running the same command again
+Everything goes into <save_path>/<name>/ (checkpoints/easy-gpt2/cot/ for the example). Running the same command again
 continues the run after its last finished epoch, so a job stopped by a time limit can simply be started again.
 
     --device cpu    train on the CPU (quick tests; the default is the GPU when there is one)

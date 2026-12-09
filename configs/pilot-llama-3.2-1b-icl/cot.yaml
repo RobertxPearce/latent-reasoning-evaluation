@@ -1,26 +1,21 @@
 # PILOT of configs/full-llama-3.2-1b-icl/: same settings (except the batch) on 4,000 problems, to check that it runs and fits in memory
 # and to time it for run/estimate.py. The accuracies mean nothing.
 # Batch 8 x 16 (128 per optimizer step), as the pilot ran on an A100 80 GB (peak 35.8 GB); on an A100 40 GB use 4 x 32.
-#   python scripts/train.py configs/pilot-llama-3.2-1b-icl/gsm-coconut.yaml
-name: gsm-coconut-pilot-llama-3.2-1b-icl
-method: coconut
+#   python scripts/train.py configs/pilot-llama-3.2-1b-icl/cot.yaml
+name: pilot-llama-3.2-1b-icl/cot
+method: cot
 train_path: data/coconut/train_full.json
 val_path: data/coconut/valid_full.json
 model_id: meta-llama/Llama-3.2-1B
 save_path: checkpoints
 
-c_thought: 1
-epochs_per_stage: 1
-max_latent_stage: 3
-pad_latent_to_max: true
-
 seed: 0
-num_epochs: 5
+num_epochs: 2
 batch_size_training: 8
 gradient_accumulation_steps: 16  # 8 x 16 = 128 per step
 lr: 0.00002
 weight_decay: 0.01
-reset_optimizer: true
+reset_optimizer: false
 precision: bf16
 lr_schedule: cosine
 warmup_ratio: 0.03
@@ -28,17 +23,13 @@ max_grad_norm: 1.0
 
 context_max_shots: 4
 context_none_prob: 0.5
-context_thoughts: true
+context_thoughts: false
 val_shots: 2
 
 max_new_tokens: 64
-val_gen_from_epoch: 5
+val_gen_from_epoch: 1
 save_only_improve: false
 save_dtype: float32
-
-load_best_from: gsm-cot-pilot-llama-3.2-1b-icl
-load_from_cot: true
-resume: 1
 
 max_train_examples: 4000
 max_val_examples: 20

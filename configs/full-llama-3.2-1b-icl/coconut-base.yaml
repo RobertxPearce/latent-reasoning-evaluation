@@ -1,13 +1,13 @@
-# COCONUT started from the base Llama 3.2 1B, without the CoT stage: an ablation of gsm-coconut.yaml (task 2, ICL).
-# Everything is the same as gsm-coconut.yaml (examples, thoughts in the examples, lr schedule, batch, stages 1-4)
+# COCONUT started from the base Llama 3.2 1B, without the CoT stage: an ablation of coconut.yaml (task 2, ICL).
+# Everything is the same as coconut.yaml (examples, thoughts in the examples, lr schedule, batch, stages 1-4)
 # except the starting point: no CoT model is loaded (no load_best_from / load_from_cot). The run skips stage 0
 # (resume: 1, with a warning that no checkpoint is loaded) and begins at stage 1 from the pretrained weights, with
-# the thought tokens initialized as for a CoT start. Comparing it with gsm-coconut.yaml shows what the CoT stage does
+# the thought tokens initialized as for a CoT start. Comparing it with coconut.yaml shows what the CoT stage does
 # for accuracy and for using in-context examples. Not part of the suite's three runs: run it on its own with
 #   python run/task2_icl/task2_llama_icl_coconut_base.py
-# (~18 h of training on an A100 80 GB, as gsm-coconut.yaml's stages 1-4, plus its Task 2 tests)
-#   python scripts/train.py configs/full-llama-3.2-1b-icl/gsm-coconut-base.yaml
-name: gsm-coconut-base-full-llama-3.2-1b-icl
+# (~18 h of training on an A100 80 GB, as coconut.yaml's stages 1-4, plus its Task 2 tests)
+#   python scripts/train.py configs/full-llama-3.2-1b-icl/coconut-base.yaml
+name: full-llama-3.2-1b-icl/coconut-base
 method: coconut
 train_path: data/coconut/train_full.json
 val_path: data/coconut/valid_full.json

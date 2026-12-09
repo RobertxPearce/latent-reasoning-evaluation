@@ -3,7 +3,7 @@ Task 1, easy-to-hard generalization: accuracy on E2H-GSM8K of the models trained
 
     python scripts/task1_generalization.py --suite easy-gpt2
 
-Reads outputs/gsm-{cot,no-cot,coconut}-<suite>/e2h/ (made by scripts/predict.py) and writes
+Reads outputs/<suite>/{cot,no-cot,coconut}/e2h/ (made by scripts/predict.py) and writes
 results/<suite>/task1_generalization.csv: accuracy over all problems, by number of steps, for trained-on lengths (1-2
 steps) vs. longer ones, and by quarter of the E2H difficulty rating. Number of steps and rating are different notions
 of difficulty (rank correlation about 0.27), so both are reported.
@@ -46,7 +46,7 @@ def main() -> None:
 
     rows = []
     for method in METHODS:
-        df = load_predictions(output_dir(args.outputs, f"gsm-{method}-{args.suite}", "e2h"))
+        df = load_predictions(output_dir(args.outputs, f"{args.suite}/{method}", "e2h"))
         for kind, name, part in groups(df, args.max_easy_steps):
             rows.append({"method": method, "group_kind": kind, "group": name} | accuracy_row(part))
 

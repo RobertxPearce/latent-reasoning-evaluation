@@ -254,30 +254,30 @@ def test_icl_configs():
     old = {p.stem: TrainConfig.from_yaml(p) for p in (REPO / "configs/full-llama-3.2-1b").glob("*.yaml")}
     for suite in ("full-llama-3.2-1b-icl", "pilot-llama-3.2-1b-icl"):
         cfgs = {p.stem: TrainConfig.from_yaml(p) for p in (REPO / "configs" / suite).glob("*.yaml")
-                if p.stem != "gsm-coconut-base"}
-        assert set(cfgs) == {"gsm-cot", "gsm-no-cot", "gsm-coconut"}
+                if p.stem != "coconut-base"}
+        assert set(cfgs) == {"cot", "no-cot", "coconut"}
         for stem, cfg in cfgs.items():
-            assert cfg.name == f"{stem}-{suite}" and cfg.context_max_shots == 4 and cfg.lr_schedule == "cosine"
-            assert cfg.context_thoughts == (stem == "gsm-coconut")
+            assert cfg.name == f"{suite}/{stem}" and cfg.context_max_shots == 4 and cfg.lr_schedule == "cosine"
+            assert cfg.context_thoughts == (stem == "coconut")
             assert cfg.batch_size_training * cfg.gradient_accumulation_steps == 128
             for key in ("method", "c_thought", "max_latent_stage", "epochs_per_stage", "pad_latent_to_max", "resume",
                         "reset_optimizer"):
                 assert getattr(cfg, key) == getattr(old[stem], key), (suite, stem, key)
             if suite.startswith("full"):
                 assert cfg.num_epochs == old[stem].num_epochs
-        assert cfgs["gsm-coconut"].load_best_from == f"gsm-cot-{suite}"
+        assert cfgs["coconut"].load_best_from == f"{suite}/cot"
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# COCONUT from the base model, without the CoT stage (gsm-coconut-base.yaml)
+# COCONUT from the base model, without the CoT stage (coconut-base.yaml)
 
 
 def test_coconut_base_config():
-    """gsm-coconut.yaml with only the starting point changed: no CoT run is loaded, stage 0 is still skipped."""
+    """coconut.yaml with only the starting point changed: no CoT run is loaded, stage 0 is still skipped."""
     folder = REPO / "configs/full-llama-3.2-1b-icl"
-    coconut = TrainConfig.from_yaml(folder / "gsm-coconut.yaml").to_dict()
-    base = TrainConfig.from_yaml(folder / "gsm-coconut-base.yaml").to_dict()
-    assert base["name"] == "gsm-coconut-base-full-llama-3.2-1b-icl"
+    coconut = TrainConfig.from_yaml(folder / "coconut.yaml").to_dict()
+    base = TrainConfig.from_yaml(folder / "coconut-base.yaml").to_dict()
+    assert base["name"] == "full-llama-3.2-1b-icl/coconut-base"
     assert base["load_best_from"] is None and base["load_model_path"] is None and not base["load_from_cot"]
     assert base["resume"] == 1
     starting_point = ("name", "load_best_from", "load_from_cot")
@@ -328,9 +328,9 @@ def test_task2_table_with_coconut_base(tmp_path):
 
     suite, rows = "s", [{"correct": c, "correct_lenient": c, "answered": True, "hit_token_limit": False,
                          "continued": False, "level": 1} for c in (True, False)]
-    folders = [output_dir(tmp_path / "outputs", f"gsm-{m}-{suite}", "math", s)
+    folders = [output_dir(tmp_path / "outputs", f"{suite}/{m}", "math", s)
                for m in ("cot", "no-cot", "coconut", "coconut-base") for s in (0, 1)]
-    folders += [output_dir(tmp_path / "outputs", f"gsm-{m}-{suite}", "math", 1, "thoughts")
+    folders += [output_dir(tmp_path / "outputs", f"{suite}/{m}", "math", 1, "thoughts")
                 for m in ("coconut", "coconut-base")]
     for folder in folders:
         folder.mkdir(parents=True)

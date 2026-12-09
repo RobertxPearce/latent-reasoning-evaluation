@@ -9,11 +9,13 @@ vast.ai (--vast): user root, the repo at ~/latent-reasoning-evaluation, your usu
 the instance's "Direct ssh connect" line (ssh -p <port> root@<ip>). --user, --root and --key change any of these.
 
 Copies, for the suite (easy-gpt2, full-gpt2, full-llama-3.2-1b, ...):
-    checkpoints/gsm-<method>-<suite>/   each model's log, config and best checkpoint (the one its answers came from)
-    outputs/gsm-<method>-<suite>/       every answer file
+    checkpoints/<suite>/<method>/   each model's log, config and best checkpoint (the one its answers came from)
+    outputs/<suite>/<method>/       every answer file
     results/<suite>/                    the tables
     logs/                               into logs/<suite>/ (every job log on the instance)
-and the same for gsm-coconut-base-<suite> (COCONUT from the base model) when the GPU machine has its answers.
+and the same for <suite>/coconut-base (COCONUT from the base model) when the GPU machine has its answers. A GPU machine
+whose code is older than the rename of the runs has them as gsm-<method>-<suite>: they are copied to the new folders,
+and their saved names are updated as run/rename_runs.py does.
 Add:
     --all          every checkpoint and resume state too
     --no-weights   no checkpoints or resume states (they stay on the GPU machine), when the Mac is short of space
@@ -32,6 +34,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from rename_runs import fix_saved_names, new_path
 
 REPO = Path(__file__).resolve().parents[1]
 METHODS = ("cot", "no-cot", "coconut")
@@ -115,8 +119,13 @@ def main() -> None:
     # Finished: no job holds the lock (run/common.py), and the suite has its tables
     if lambda_run("flock -n /tmp/lre-job.lock true && echo free || echo busy").strip() != "free":
         raise SystemExit(f"a job is still running on {where}: wait until it prints OK. Nothing was copied")
-    runs = [f"gsm-{m}-{args.suite}" for m in METHODS]
-    optional = [f"gsm-{m}-{args.suite}" for m in OPTIONAL_METHODS]
+    # The GPU machine's code may be older than the rename of the runs (gsm-<method>-<suite>, rename_runs.py)
+    old_names = bool(lambda_run(f"ls -d checkpoints/gsm-cot-{args.suite} 2>/dev/null || true").strip())
+    run_name = (lambda m: f"gsm-{m}-{args.suite}") if old_names else (lambda m: f"{args.suite}/{m}")
+    if old_names:
+        print(f"{where} has the old run names (gsm-<method>-{args.suite}): copying them to {args.suite}/<method>")
+    runs = [run_name(m) for m in METHODS]
+    optional = [run_name(m) for m in OPTIONAL_METHODS]
     found = lambda_run(f"ls -d {' '.join(f'checkpoints/{r} outputs/{r}' for r in runs + optional)} "
                        f"results/{args.suite} 2>/dev/null || true").split()
     missing = [p for p in [*(f"checkpoints/{r}" for r in runs), f"results/{args.suite}"] if p not in found]
@@ -157,7 +166,7 @@ def main() -> None:
     elif not (args.all or args.ssd):
         for line in lambda_run(f"grep -H '\"epoch\"' {' '.join(f'outputs/{r}/*/meta.json' for r in runs)}").splitlines():
             path, value = line.split(":", 1)
-            best.setdefault(path.split("/")[1], set()).add(f"checkpoint_{value.split(':')[1].strip(' ,')}")
+            best.setdefault("/".join(path.split("/")[1:-2]), set()).add(f"checkpoint_{value.split(':')[1].strip(' ,')}")
         wanted = {f"checkpoints/{run}/{c}" for run, cs in best.items() for c in cs}
         not_found = sorted(set(runs) - set(best)) + sorted(wanted - set(sizes))
         if not_found:
@@ -166,8 +175,9 @@ def main() -> None:
         print("Best checkpoints:", ", ".join(sorted(w.removeprefix("checkpoints/") for w in wanted)))
 
     def place(path: str) -> Path:
-        """Where a file goes: the instance's logs into logs/<suite>/, everything else to the same path."""
-        return dest / (Path("logs", args.suite, *Path(path).parts[1:]) if path.startswith("logs/") else path)
+        """Where a file goes: the instance's logs into logs/<suite>/, runs under their new names, everything else to
+        the same path."""
+        return dest / (Path("logs", args.suite, *Path(path).parts[1:]) if path.startswith("logs/") else new_path(path))
 
     to_copy = sum(s for n, s in sizes.items() if not place(n).exists() or place(n).stat().st_size != s)
     free = free_space(drive)
@@ -185,7 +195,7 @@ def main() -> None:
         target = place(part + "/x").parent
         target.mkdir(parents=True, exist_ok=True)
         filters = []
-        run = Path(part).name
+        run = part.split("/", 1)[1]
         if part.startswith("checkpoints/") and (run in best or args.no_weights):
             filters = [f"--include=/{c}" for c in sorted(best.get(run, ()))]
             filters += ["--exclude=checkpoint_*", "--exclude=resume_state.pt"]
@@ -202,6 +212,11 @@ def main() -> None:
         print("  wrong or missing:", name)
     if bad:
         raise SystemExit(f"{len(bad)} of {len(sums)} files are wrong. Run the same command again")
+
+    if old_names:  # their config.yaml and meta.json files get the new names: fingerprint them again
+        for run in runs:
+            fix_saved_names(dest, new_path(f"checkpoints/{run}").removeprefix("checkpoints/"))
+        sums.update({n: sha256(place(n)) for n in sums if Path(n).name in ("config.yaml", "meta.json")})
 
     notes = dest / "logs" / args.suite
     notes.mkdir(parents=True, exist_ok=True)

@@ -4,7 +4,7 @@ models trained on all of GSM8k-Aug.
 
     python scripts/task2_icl.py --suite full-gpt2 --shots 0 1 2 4
 
-Reads outputs/gsm-{cot,no-cot,coconut}-<suite>/math-<shots>shot/ (made by scripts/predict.py) and writes
+Reads outputs/<suite>/{cot,no-cot,coconut}/math-<shots>shot/ (made by scripts/predict.py) and writes
 results/<suite>/task2_icl.csv: accuracy per method and number of examples, over all problems and by MATH level.
 
 With --data e2h, the same on E2H-GSM8K, by number of steps, in results/<suite>/task2_icl_e2h.csv. Its 0-example scores
@@ -13,8 +13,8 @@ are the E2H ones that tasks 1 and 3 already have.
 If COCONUT was also tested with its examples written with thoughts (predict.py --example-thoughts), those results are
 the method "coconut-thoughts" (its 0-example row is COCONUT's: without examples there is nothing to write).
 
-If COCONUT started from the base model was also tested (configs/<suite>/gsm-coconut-base.yaml, run
-gsm-coconut-base-<suite>), it is the method "coconut-base", and with thoughts "coconut-base-thoughts".
+If COCONUT started from the base model was also tested (configs/<suite>/coconut-base.yaml, run
+<suite>/coconut-base), it is the method "coconut-base", and with thoughts "coconut-base-thoughts".
 """
 
 import argparse
@@ -38,15 +38,15 @@ def main() -> None:
 
     rows = []
     variants = [(method, method, "") for method in METHODS]
-    if (args.outputs / f"gsm-coconut-base-{args.suite}").is_dir():
+    if (args.outputs / f"{args.suite}/coconut-base").is_dir():
         variants.append(("coconut-base", "coconut-base", ""))
     for name in ("coconut", "coconut-base"):
-        run = f"gsm-{name}-{args.suite}"
+        run = f"{args.suite}/{name}"
         if any(output_dir(args.outputs, run, args.data, s, "thoughts").exists() for s in args.shots):
             variants.append((f"{name}-thoughts", name, "thoughts"))
     for name, method, variant in variants:
         for shots in args.shots:
-            folder = output_dir(args.outputs, f"gsm-{method}-{args.suite}", args.data, shots, variant if shots else "")
+            folder = output_dir(args.outputs, f"{args.suite}/{method}", args.data, shots, variant if shots else "")
             df = load_predictions(folder)
             rows.append({"method": name, "shots": shots, "level": "all"} | accuracy_row(df))
             if args.data == "e2h":  # the problems with no labeled steps are only in "all"

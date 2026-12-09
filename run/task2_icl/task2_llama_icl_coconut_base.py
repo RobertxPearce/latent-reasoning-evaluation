@@ -1,4 +1,4 @@
-"""COCONUT from the base Llama 3.2 1B, without the CoT stage (configs/full-llama-3.2-1b-icl/gsm-coconut-base.yaml):
+"""COCONUT from the base Llama 3.2 1B, without the CoT stage (configs/full-llama-3.2-1b-icl/coconut-base.yaml):
 train it, then test it as task2_llama_icl.py tests the suite's COCONUT, with 0, 1, 2 and 4 examples on MATH and on
 E2H-GSM8K, with answer-only examples and with examples written with thoughts.  python run/task2_icl/task2_llama_icl_coconut_base.py
 
@@ -15,13 +15,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # run/, for common
 from common import REPO_ROOT, SHOTS, check_data, job  # noqa: E402
 
 SUITE = "full-llama-3.2-1b-icl"
-RUN = f"gsm-coconut-base-{SUITE}"
-SUITE_RUNS = [f"gsm-{method}-{SUITE}" for method in ("cot", "no-cot", "coconut")]
+RUN = f"{SUITE}/coconut-base"
+SUITE_RUNS = [f"{SUITE}/{method}" for method in ("cot", "no-cot", "coconut")]
 
 if __name__ == "__main__":
     with job(offline=False) as run:
         check_data()
-        run("scripts/train.py", f"configs/{SUITE}/gsm-coconut-base.yaml")
+        run("scripts/train.py", f"configs/{SUITE}/coconut-base.yaml")
         for data in ("math", "e2h"):
             for shots in SHOTS:
                 run("scripts/predict.py", RUN, "--data", data, "--shots", shots)

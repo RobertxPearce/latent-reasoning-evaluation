@@ -12,5 +12,5 @@ if __name__ == "__main__":
     with job() as run:
         for method in METHODS:
             for shots in SHOTS:
-                run("scripts/predict.py", f"gsm-{method}-full-gpt2", "--data", "e2h", "--shots", shots)
+                run("scripts/predict.py", f"full-gpt2/{method}", "--data", "e2h", "--shots", shots)
         run("scripts/task2_icl.py", "--suite", "full-gpt2", "--data", "e2h", "--shots", "0", *SHOTS)

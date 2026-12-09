@@ -1,6 +1,6 @@
 # PILOT: a few minutes on a GPU, to check that everything runs on the cluster. The numbers mean nothing.
-name: gsm-no-cot-pilot-gpt2
-method: no_cot
+name: pilot-gpt2/cot
+method: cot
 train_path: data/coconut/train_full.json
 val_path: data/coconut/valid_full.json
 model_id: openai-community/gpt2

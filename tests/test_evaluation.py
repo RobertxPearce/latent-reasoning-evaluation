@@ -249,7 +249,7 @@ def test_task3_answered_only(tmp_path):
 
     rng = np.random.default_rng(0)
     for method in task3.METHODS:
-        folder = tmp_path / "outputs" / f"gsm-{method}-easy-gpt2" / "e2h"
+        folder = tmp_path / "outputs" / f"easy-gpt2/{method}" / "e2h"
         folder.mkdir(parents=True)
         with open(folder / "predictions.jsonl", "w") as f:
             for i in range(1500):
@@ -399,12 +399,12 @@ def test_shipped_configs():
     """Every config loads; each suite's COCONUT starts from its own CoT run and its data files match the suite."""
     for suite in ("easy-gpt2", "full-gpt2", "pilot-gpt2"):
         cfgs = {p.stem: TrainConfig.from_yaml(p) for p in (REPO / "configs" / suite).glob("*.yaml")}
-        assert set(cfgs) == {"gsm-cot", "gsm-no-cot", "gsm-coconut"}
+        assert set(cfgs) == {"cot", "no-cot", "coconut"}
         for stem, cfg in cfgs.items():
-            assert cfg.name == f"{stem}-{suite}"
+            assert cfg.name == f"{suite}/{stem}"
             assert cfg.train_path.endswith("train.json" if suite == "easy-gpt2" else "train_full.json")
-        coconut = cfgs["gsm-coconut"]
-        assert coconut.load_best_from == f"gsm-cot-{suite}"
+        coconut = cfgs["coconut"]
+        assert coconut.load_best_from == f"{suite}/cot"
         assert coconut.c_thought == 2 and coconut.max_latent_stage == 3 and not coconut.save_only_improve
         # validation answers start at the first final-stage epoch, where checkpoints are chosen
         first = next(e for e in range(coconut.num_epochs) if coconut.is_final_stage(coconut.stage(e)))

@@ -35,7 +35,7 @@ elif __name__ == "__main__":
         for method in METHODS:
             for data in ("math", "e2h"):
                 for shots in SHOTS:
-                    run("scripts/predict.py", f"gsm-{method}-{SUITE}", "--data", data, "--shots", shots,
+                    run("scripts/predict.py", f"{SUITE}/{method}", "--data", data, "--shots", shots,
                         "--limit", LIMIT)
         # Also ends the last predict step in the log, which estimate.py times
         run("scripts/task2_icl.py", "--suite", SUITE, "--shots", *SHOTS)

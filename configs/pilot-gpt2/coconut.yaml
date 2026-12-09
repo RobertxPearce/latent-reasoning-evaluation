@@ -1,5 +1,5 @@
 # PILOT: a few minutes on a GPU, to check that everything runs on the cluster. The numbers mean nothing.
-name: gsm-coconut-pilot-gpt2
+name: pilot-gpt2/coconut
 method: coconut
 train_path: data/coconut/train_full.json
 val_path: data/coconut/valid_full.json
@@ -25,7 +25,7 @@ val_gen_from_epoch: 5
 save_only_improve: false
 save_dtype: float32
 
-load_best_from: gsm-cot-pilot-gpt2
+load_best_from: pilot-gpt2/cot
 load_from_cot: true
 resume: 1
 

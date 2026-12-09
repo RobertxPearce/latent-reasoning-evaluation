@@ -22,8 +22,8 @@ if __name__ == "__main__":
         for data in ("math", "e2h"):
             for method in METHODS:
                 for shots in SHOTS:
-                    run("scripts/predict.py", f"gsm-{method}-{SUITE}", "--data", data, "--shots", shots)
+                    run("scripts/predict.py", f"{SUITE}/{method}", "--data", data, "--shots", shots)
                     if method == "coconut" and int(shots):
-                        run("scripts/predict.py", f"gsm-{method}-{SUITE}", "--data", data, "--shots", shots,
+                        run("scripts/predict.py", f"{SUITE}/{method}", "--data", data, "--shots", shots,
                             "--example-thoughts")
             run("scripts/task2_icl.py", "--suite", SUITE, "--data", data, "--shots", *SHOTS)

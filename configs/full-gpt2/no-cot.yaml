@@ -1,7 +1,7 @@
-# CoT on all of GSM8k-Aug, for task 2 (ICL). Same settings as configs/easy-gpt2/gsm-cot.yaml.
-#   python scripts/train.py configs/full-gpt2/gsm-cot.yaml
-name: gsm-cot-full-gpt2
-method: cot
+# No-CoT on all of GSM8k-Aug, for task 2 (ICL). Same settings as configs/easy-gpt2/no-cot.yaml.
+#   python scripts/train.py configs/full-gpt2/no-cot.yaml
+name: full-gpt2/no-cot
+method: no_cot
 train_path: data/coconut/train_full.json
 val_path: data/coconut/valid_full.json
 model_id: openai-community/gpt2

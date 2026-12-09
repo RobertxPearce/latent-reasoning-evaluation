@@ -1,28 +1,35 @@
-# CoT with Llama 3.2 1B on all of GSM8k-Aug, trained to use in-context examples (task 2, ICL).
+# COCONUT with Llama 3.2 1B on all of GSM8k-Aug, trained to use in-context examples (task 2, ICL).
 # Same schedule as configs/full-llama-3.2-1b/ (the COCONUT paper's Llama recipe: 3 epochs of CoT, then 1 epoch per
 # stage, 1 thought per step), with three changes (docs/icl_training.md):
 #   1. In-context examples: half the training problems get 1-4 other solved training problems before them, written
 #      as in the Task 2 prompts; the loss stays on the problem itself (MetaICL, Min et al. 2022).
 #   2. Gentler optimization: lr 2e-5 (was 1e-4, the official GPT-2 value) with 3% warm-up, a cosine schedule and
 #      gradient clipping at 1.0. CODI's appendix trains COCONUT on Llama-3.2-1B at 1e-5.
-#   3. Validation also scores answers with 2 examples (val_accuracy_shots in log.jsonl).
+#   3. COCONUT's examples are written with thoughts, as at the problem's own stage (context_thoughts):
+#      the model fills each example's thoughts with its own hidden states, so the examples show its own way
+#      of solving. Validation also scores answers with 2 examples.
 # Batch 16 x 8 (128 per optimizer step, as before), run on an A100 80 GB: with examples, sequences are ~2.2x longer
 # on average. The pilot peaked at 35.8 GB with batches of 8; on an A100 40 GB use 4 x 32.
-#   python scripts/train.py configs/full-llama-3.2-1b-icl/gsm-cot.yaml
-name: gsm-cot-full-llama-3.2-1b-icl
-method: cot
+#   python scripts/train.py configs/full-llama-3.2-1b-icl/coconut.yaml
+name: full-llama-3.2-1b-icl/coconut
+method: coconut
 train_path: data/coconut/train_full.json
 val_path: data/coconut/valid_full.json
 model_id: meta-llama/Llama-3.2-1B
 save_path: checkpoints
 
+c_thought: 1
+epochs_per_stage: 1
+max_latent_stage: 3
+pad_latent_to_max: true
+
 seed: 0
-num_epochs: 3
+num_epochs: 5
 batch_size_training: 16
 gradient_accumulation_steps: 8  # 16 x 8 = 128 per step
 lr: 0.00002
 weight_decay: 0.01
-reset_optimizer: false
+reset_optimizer: true
 precision: bf16
 lr_schedule: cosine
 warmup_ratio: 0.03
@@ -30,13 +37,17 @@ max_grad_norm: 1.0
 
 context_max_shots: 4
 context_none_prob: 0.5
-context_thoughts: false
+context_thoughts: true
 val_shots: 2
 
 max_new_tokens: 64
-val_gen_from_epoch: 1
+val_gen_from_epoch: 5
 save_only_improve: true
 save_dtype: float32
+
+load_best_from: full-llama-3.2-1b-icl/cot
+load_from_cot: true
+resume: 1
 
 num_workers: 1
 log_every: 100
