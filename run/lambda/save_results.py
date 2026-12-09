@@ -13,6 +13,7 @@ Copies, for the suite (easy-gpt2, full-gpt2, full-llama-3.2-1b, ...):
     outputs/gsm-<method>-<suite>/       every answer file
     results/<suite>/                    the tables
     logs/                               into logs/<suite>/ (every job log on the instance)
+and the same for gsm-coconut-base-<suite> (COCONUT from the base model) when the GPU machine has its answers.
 Add:
     --all          every checkpoint and resume state too
     --no-weights   no checkpoints or resume states (they stay on the GPU machine), when the Mac is short of space
@@ -34,6 +35,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 METHODS = ("cot", "no-cot", "coconut")
+OPTIONAL_METHODS = ("coconut-base",)  # copied too when the GPU machine has them (coconut_base_llama_icl.py)
 # The models must have been trained on the same problems as the Mac's other results
 DATA_FILES = ("data/calibration.json", "data/coconut/train.json", "data/coconut/train_full.json")
 SPARE = 5e9  # always leave this much free
@@ -114,10 +116,18 @@ def main() -> None:
     if lambda_run("flock -n /tmp/lre-job.lock true && echo free || echo busy").strip() != "free":
         raise SystemExit(f"a job is still running on {where}: wait until it prints OK. Nothing was copied")
     runs = [f"gsm-{m}-{args.suite}" for m in METHODS]
-    found = lambda_run(f"ls -d {' '.join(f'checkpoints/{r}' for r in runs)} results/{args.suite} 2>/dev/null || true")
-    missing = [p for p in [*(f"checkpoints/{r}" for r in runs), f"results/{args.suite}"] if p not in found.split()]
+    optional = [f"gsm-{m}-{args.suite}" for m in OPTIONAL_METHODS]
+    found = lambda_run(f"ls -d {' '.join(f'checkpoints/{r} outputs/{r}' for r in runs + optional)} "
+                       f"results/{args.suite} 2>/dev/null || true").split()
+    missing = [p for p in [*(f"checkpoints/{r}" for r in runs), f"results/{args.suite}"] if p not in found]
     if missing:
         raise SystemExit(f"not on {where}: {', '.join(missing)}. Nothing was copied")
+    for run in optional:
+        if f"checkpoints/{run}" in found and f"outputs/{run}" in found:
+            print(f"Also copying {run}")
+            runs.append(run)
+        elif f"checkpoints/{run}" in found:
+            print(f"Not copying {run}: it has no test answers yet")
 
     # Same data as the Mac's (skipped for files the Mac doesn't have, e.g. on a new Mac)
     remote_sums = dict(reversed(line.split()) for line in lambda_run(f"sha256sum {' '.join(DATA_FILES)}").splitlines())

@@ -12,6 +12,9 @@ are the E2H ones that tasks 1 and 3 already have.
 
 If COCONUT was also tested with its examples written with thoughts (predict.py --example-thoughts), those results are
 the method "coconut-thoughts" (its 0-example row is COCONUT's: without examples there is nothing to write).
+
+If COCONUT started from the base model was also tested (configs/<suite>/gsm-coconut-base.yaml, run
+gsm-coconut-base-<suite>), it is the method "coconut-base", and with thoughts "coconut-base-thoughts".
 """
 
 import argparse
@@ -35,9 +38,12 @@ def main() -> None:
 
     rows = []
     variants = [(method, method, "") for method in METHODS]
-    coconut_run = f"gsm-coconut-{args.suite}"
-    if any(output_dir(args.outputs, coconut_run, args.data, s, "thoughts").exists() for s in args.shots):
-        variants.append(("coconut-thoughts", "coconut", "thoughts"))
+    if (args.outputs / f"gsm-coconut-base-{args.suite}").is_dir():
+        variants.append(("coconut-base", "coconut-base", ""))
+    for name in ("coconut", "coconut-base"):
+        run = f"gsm-{name}-{args.suite}"
+        if any(output_dir(args.outputs, run, args.data, s, "thoughts").exists() for s in args.shots):
+            variants.append((f"{name}-thoughts", name, "thoughts"))
     for name, method, variant in variants:
         for shots in args.shots:
             folder = output_dir(args.outputs, f"gsm-{method}-{args.suite}", args.data, shots, variant if shots else "")

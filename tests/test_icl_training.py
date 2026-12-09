@@ -253,7 +253,8 @@ def test_icl_configs():
     """The ICL suite and its pilot: the Llama schedule of full-llama-3.2-1b, plus the ICL settings."""
     old = {p.stem: TrainConfig.from_yaml(p) for p in (REPO / "configs/full-llama-3.2-1b").glob("*.yaml")}
     for suite in ("full-llama-3.2-1b-icl", "pilot-llama-3.2-1b-icl"):
-        cfgs = {p.stem: TrainConfig.from_yaml(p) for p in (REPO / "configs" / suite).glob("*.yaml")}
+        cfgs = {p.stem: TrainConfig.from_yaml(p) for p in (REPO / "configs" / suite).glob("*.yaml")
+                if p.stem != "gsm-coconut-base"}
         assert set(cfgs) == {"gsm-cot", "gsm-no-cot", "gsm-coconut"}
         for stem, cfg in cfgs.items():
             assert cfg.name == f"{stem}-{suite}" and cfg.context_max_shots == 4 and cfg.lr_schedule == "cosine"
@@ -265,3 +266,82 @@ def test_icl_configs():
             if suite.startswith("full"):
                 assert cfg.num_epochs == old[stem].num_epochs
         assert cfgs["gsm-coconut"].load_best_from == f"gsm-cot-{suite}"
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# COCONUT from the base model, without the CoT stage (gsm-coconut-base.yaml)
+
+
+def test_coconut_base_config():
+    """gsm-coconut.yaml with only the starting point changed: no CoT run is loaded, stage 0 is still skipped."""
+    folder = REPO / "configs/full-llama-3.2-1b-icl"
+    coconut = TrainConfig.from_yaml(folder / "gsm-coconut.yaml").to_dict()
+    base = TrainConfig.from_yaml(folder / "gsm-coconut-base.yaml").to_dict()
+    assert base["name"] == "gsm-coconut-base-full-llama-3.2-1b-icl"
+    assert base["load_best_from"] is None and base["load_model_path"] is None and not base["load_from_cot"]
+    assert base["resume"] == 1
+    starting_point = ("name", "load_best_from", "load_from_cot")
+    assert {k: v for k, v in base.items() if k not in starting_point} == {
+        k: v for k, v in coconut.items() if k not in starting_point}
+
+
+def test_train_coconut_from_base(tmp_path, tiny_model_dir, data_files, capsys):  # noqa: F811
+    """No CoT run: the first epoch is stage 1, from the base weights, with the thought tokens set up as for a CoT
+    start; validation scores answers with and without examples at the final stage."""
+    cfg = tiny_config(tmp_path, tiny_model_dir, data_files, name="coconut-base", method="coconut", c_thought=1,
+                      max_latent_stage=1, num_epochs=3, resume=1, reset_optimizer=True, save_only_improve=False,
+                      context_thoughts=True, context_max_shots=2, context_none_prob=0.5, val_shots=1,
+                      lr_schedule="cosine", warmup_ratio=0.1, max_grad_norm=1.0)
+    run_dir = train(cfg, device="cpu")
+    assert "skipping the first 1 epochs without loading a checkpoint" in capsys.readouterr().out
+
+    log = read_log(run_dir)
+    assert sorted(log) == [2, 3]
+    assert log[2]["stage"] == 1 and not log[2]["final_stage"]
+    assert log[3]["final_stage"] and log[3]["val_accuracy"] is not None and log[3]["val_accuracy_shots"] is not None
+    assert log[3]["lr_last"] < log[2]["lr_last"]
+
+
+def test_coconut_base_build_model(tiny_model_dir, data_files, tmp_path):  # noqa: F811
+    """Without a checkpoint, the thought tokens start as copies of "<<", as COCONUT does after CoT."""
+    from transformers import AutoTokenizer
+
+    from lre.training.loop import build_model
+
+    cfg = tiny_config(tmp_path, tiny_model_dir, data_files, method="coconut", c_thought=1, max_latent_stage=1,
+                      resume=1)
+    tok = AutoTokenizer.from_pretrained(cfg.model_id)
+    ids = add_latent_tokens(tok)
+    table = build_model(cfg, tok, ids).base_causallm.get_input_embeddings().weight
+    source = table[tok.convert_tokens_to_ids("<<")]
+    for token_id in (ids.latent_id, ids.start_id, ids.end_id):
+        assert torch.equal(table[token_id], source)
+
+
+def test_task2_table_with_coconut_base(tmp_path):
+    """scripts/task2_icl.py adds the rows "coconut-base" and "coconut-base-thoughts" when their answers exist."""
+    import json
+    import subprocess
+    import sys
+
+    from lre.evaluation import output_dir
+
+    suite, rows = "s", [{"correct": c, "correct_lenient": c, "answered": True, "hit_token_limit": False,
+                         "continued": False, "level": 1} for c in (True, False)]
+    folders = [output_dir(tmp_path / "outputs", f"gsm-{m}-{suite}", "math", s)
+               for m in ("cot", "no-cot", "coconut", "coconut-base") for s in (0, 1)]
+    folders += [output_dir(tmp_path / "outputs", f"gsm-{m}-{suite}", "math", 1, "thoughts")
+                for m in ("coconut", "coconut-base")]
+    for folder in folders:
+        folder.mkdir(parents=True)
+        (folder / "predictions.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        (folder / "meta.json").write_text("{}")
+
+    subprocess.run([sys.executable, str(REPO / "scripts/task2_icl.py"), "--suite", suite, "--shots", "0", "1",
+                    "--outputs", str(tmp_path / "outputs"), "--results", str(tmp_path / "results")], check=True)
+    import pandas as pd
+
+    table = pd.read_csv(tmp_path / "results" / suite / "task2_icl.csv")
+    assert set(table["method"]) == {"cot", "no-cot", "coconut", "coconut-base", "coconut-thoughts",
+                                    "coconut-base-thoughts"}
+    assert (table["n"] == 2).all()
