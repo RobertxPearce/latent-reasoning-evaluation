@@ -6,9 +6,9 @@ logs/*
 notes/
 results/pilot-gpt2/
 results/pilot-llama-3.2-1b/
-Figures/
 
 # Large Files
+figures/
 *.safetensors
 *.bin
 *.pt
