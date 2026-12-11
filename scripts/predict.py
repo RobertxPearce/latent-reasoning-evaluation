@@ -5,6 +5,7 @@ Run a finished training run's best checkpoint on one set of problems and save it
     python scripts/predict.py full-gpt2/cot --data math --shots 4
     python scripts/predict.py full-gpt2/cot --data e2h --shots 4
     python scripts/predict.py full-llama-3.2-1b-icl/coconut --data e2h --shots 4 --example-thoughts
+    python scripts/predict.py full-gpt2/cot --data medcalc
 
 Writes outputs/<run>/<data>/ (with examples, or for MATH, outputs/<run>/<data>-<shots>shot/):
 
@@ -22,10 +23,14 @@ from pathlib import Path
 import numpy as np
 
 from lre.evaluation import few_shot_prefix, load_run, make_prompts, output_dir, predict_one
+from lre.metrics import is_within
 from lre.training.loop import best_checkpoint, pick_device
 
 MAX_EXAMPLE_TOKENS = 128  # as for the MATH examples
-DATA_FILES = {"e2h": "e2h_gsm8k.json", "calibration": "calibration.json", "math": "math.json"}
+DATA_FILES = {"e2h": "e2h_gsm8k.json", "calibration": "calibration.json", "math": "math.json",
+              "medcalc": "medcalc.json"}
+# Kept from each problem in predictions.jsonl, when it has them
+EXTRA_FIELDS = ("rating", "rating_quantile", "level", "subject", "calculator", "category", "output_type", "note_type")
 
 
 def parse_args() -> argparse.Namespace:
@@ -51,7 +56,8 @@ def parse_args() -> argparse.Namespace:
 
 def read_json(path: Path):
     if not path.exists():
-        raise SystemExit(f"{path} not found: run scripts/prepare_data.py (calibration.json needs --n-calibration)")
+        raise SystemExit(f"{path} not found: run scripts/prepare_data.py (calibration.json needs --n-calibration; "
+                         "medcalc.json: scripts/prepare_medcalc.py)")
     return json.loads(path.read_text())
 
 
@@ -116,7 +122,9 @@ def main() -> None:
     rows, states = [], {}
     for i, (problem, prompt) in enumerate(zip(records, prompts)):
         row, hidden = predict_one(model, prompt, problem["answer"], cfg, tokenizer, tokens, device, args.max_new_tokens)
-        extra = {k: problem[k] for k in ("rating", "rating_quantile", "level", "subject") if k in problem}
+        extra = {k: problem[k] for k in EXTRA_FIELDS if k in problem}
+        if "lower" in problem:  # MedCalc-Bench's own rule: within its range (5% for decimal answers)
+            extra["correct_range"] = is_within(row["extracted_lenient"], problem["lower"], problem["upper"])
         rows.append({"id": problem["id"], "n_steps": len(problem["steps"]), **extra, **row})
         for name, values in hidden.items():
             states.setdefault(name, []).append(values)
@@ -129,6 +137,8 @@ def main() -> None:
     np.savez(folder / "hidden.npz", **{name: np.stack(values) for name, values in states.items()})
     meta_path.write_text(json.dumps(settings, indent=2))
     print(f"{folder}: {sum(r['correct'] for r in rows)}/{len(rows)} correct (strict)")
+    if "correct_range" in rows[0]:
+        print(f"{folder}: {sum(r['correct_range'] for r in rows)}/{len(rows)} correct (MedCalc's range)")
 
 
 if __name__ == "__main__":

@@ -78,3 +78,30 @@ def test_write_json(tmp_path):
     write_json(records, path)
     with open(path) as f:
         assert json.load(f) == records
+
+
+def medcalc_row(answer: str, lower: str, upper: str) -> dict:
+    """A hand-made MedCalc-Bench row, with the columns `medcalc_record` reads."""
+    return {"Patient Note": "A 60-year-old man.\n\nWeight  80 kg.", "Question": "What is his  BMI?",
+            "Ground Truth Answer": answer, "Lower Limit": lower, "Upper Limit": upper,
+            "Calculator Name": "BMI", "Category": "physical", "Output Type": "decimal", "Note Type": "Extracted",
+            "Ground Truth Explanation": "BMI = weight / height^2.\n\n  The weight is 80 kg. \nSo BMI = 25.2."}
+
+
+def test_medcalc_record():
+    from lre.data import medcalc_record
+
+    record = medcalc_record(medcalc_row("25.2381", "23.97619", "26.50001"), "test", 3)
+    # one line, single spaces, note then question
+    assert record["question"] == "A 60-year-old man. Weight 80 kg. What is his BMI?"
+    assert record["id"] == "medcalc-test-3"
+    # one step per non-empty line of the explanation, stripped
+    assert record["steps"] == ["BMI = weight / height^2.", "The weight is 80 kg.", "So BMI = 25.2."]
+    assert (record["answer"], record["lower"], record["upper"]) == ("25.2381", 23.97619, 26.50001)
+    assert record["category"] == "physical"
+
+
+def test_medcalc_record_drops_dates():
+    from lre.data import medcalc_record
+
+    assert medcalc_record(medcalc_row("09/11/2014", "09/11/2014", "09/11/2014"), "test", 0) is None

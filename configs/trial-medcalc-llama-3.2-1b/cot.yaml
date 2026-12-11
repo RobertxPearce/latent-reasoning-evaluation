@@ -1,0 +1,35 @@
+# Trial: can Llama 3.2 1B learn MedCalc-Bench at all? CoT only, fine-tuned from the base model on MedCalc's training
+# split (data/medcalc/, made by scripts/prepare_medcalc.py), then tested on 300 random test problems by
+# run/medcalc/trial_medcalc_llama.py. If CoT can't learn it, No-CoT and COCONUT won't either.
+# Fine-tuning settings as in configs/full-llama-3.2-1b-icl/ (lr 2e-5, cosine, 3% warm-up, clipping), over 3 epochs of
+# ~8,900 problems with 32 per step (~830 steps). The sequences are long (median ~1,100 tokens, up to 2,048), so batch
+# 1 x 32, for an A100 40 GB; peak memory is logged (peak_gpu_gb in log.jsonl). Validation answers only after the last epoch, on 100
+# problems, so epoch 3 is the one tested. Explanations are long: up to 768 new tokens.
+#   python scripts/train.py configs/trial-medcalc-llama-3.2-1b/cot.yaml
+name: trial-medcalc-llama-3.2-1b/cot
+method: cot
+train_path: data/medcalc/train.json
+val_path: data/medcalc/valid.json
+model_id: meta-llama/Llama-3.2-1B
+save_path: checkpoints
+
+seed: 0
+num_epochs: 3
+batch_size_training: 1
+gradient_accumulation_steps: 32  # 1 x 32 = 32 per step: fits an A100 40 GB
+lr: 0.00002
+weight_decay: 0.01
+reset_optimizer: false
+precision: bf16
+lr_schedule: cosine
+warmup_ratio: 0.03
+max_grad_norm: 1.0
+
+max_new_tokens: 768
+val_gen_from_epoch: 3
+max_val_examples: 100
+save_only_improve: false  # every epoch (3 x 5 GB): with only-improved, a strict accuracy of 0 would save none
+save_dtype: float32
+
+num_workers: 1
+log_every: 50

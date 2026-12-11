@@ -92,3 +92,13 @@ def test_accuracy_strict():
     golds = ["10", "10", "10"]
     assert accuracy([extract_answer_strict(t) for t in texts], golds, strict=True) == pytest.approx(1 / 3)
     assert accuracy([extract_answer(t) for t in texts], golds) == pytest.approx(1)
+
+
+def test_is_within():
+    from lre.metrics import is_within
+
+    assert is_within("25", 23.97, 26.5)
+    assert is_within("1,000", 1000, 1000)
+    assert not is_within("27", 23.97, 26.5)
+    assert not is_within(None, 0, 1)
+    assert not is_within("abc", 0, 1)

@@ -115,3 +115,45 @@ def load_math(split: str, levels: list[int]) -> list[dict]:
             })
 
     return records
+
+
+# MedCalc-Bench v1.2 (Khandekar et al., 2024), the version the project's numbers come from
+MEDCALC_REVISION = "83a1a56d6b53f8d4c0e03f0ba9699becf524a595"
+# A number as MedCalc writes its answers (no commas); the date answers ("09/11/2014") aren't one
+MEDCALC_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+
+
+def medcalc_record(row: dict, split: str, i: int) -> dict | None:
+    """One MedCalc-Bench row in the shared record shape; None if its answer isn't a number (the date calculators).
+
+    `question` is the patient note and then the question, with every run of whitespace (the notes' line breaks
+    included) made one space, so it is a single line like a GSM8K question. `steps` are the lines of MedCalc's
+    step-by-step explanation (each stripped, empty lines dropped), the CoT to train on. Adds `calculator`, `category`,
+    `output_type`, `note_type`, `note` (the patient note as given, to keep test notes out of training), and `lower` /
+    `upper`, the range MedCalc counts as correct (5% either side of the answer for decimal equation calculators, the
+    exact answer otherwise)."""
+    answer = row["Ground Truth Answer"].strip()
+    if not MEDCALC_NUMBER.fullmatch(answer):
+        return None
+    return {
+        "id": f"medcalc-{split}-{i}",
+        "question": " ".join(row["Patient Note"].split()) + " " + " ".join(row["Question"].split()),
+        "steps": [line.strip() for line in row["Ground Truth Explanation"].splitlines() if line.strip()],
+        "answer": answer,
+        "calculator": row["Calculator Name"],
+        "category": row["Category"],
+        "output_type": row["Output Type"],
+        "note_type": row["Note Type"],
+        "note": row["Patient Note"],
+        "lower": float(row["Lower Limit"]),
+        "upper": float(row["Upper Limit"]),
+    }
+
+
+def load_medcalc(split: str) -> list[dict]:
+    """Load MedCalc-Bench ("train": 10,543 rows, "test": 1,100): a patient note and a question asking for a clinical
+    value (a lab value, a risk score, a dose, ...). Only rows with a numeric answer: the test split's 60 date answers
+    are dropped (and the train split's). See `medcalc_record`."""
+    ds = load_dataset("ncbi/MedCalc-Bench", split=split, revision=MEDCALC_REVISION)
+    records = [medcalc_record(row, split, i) for i, row in enumerate(ds)]
+    return [r for r in records if r is not None]

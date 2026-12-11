@@ -98,3 +98,12 @@ def accuracy(preds: list[str | None], golds: list[str], strict: bool = False) ->
     acc = sum(match(p, g) for p, g in zip(preds, golds)) / len(golds)
 
     return acc
+
+
+def is_within(pred: str | None, lower: float, upper: float) -> bool:
+    """True if `pred` is a number from `lower` to `upper` (MedCalc-Bench's rule: decimal answers count within 5%)."""
+    if pred is None:
+        return False
+
+    pred_number = _to_number(pred)
+    return pred_number is not None and lower <= pred_number <= upper
