@@ -39,4 +39,4 @@ elif __name__ == "__main__":
             run("scripts/prepare_medcalc.py")
         run("scripts/train.py", f"configs/{SUITE}/cot.yaml")
         run("scripts/predict.py", f"{SUITE}/cot", "--data", "medcalc", "--limit", LIMIT, "--max-new-tokens", 768)
-        run("scripts/medcalc_summary.py", f"outputs/{SUITE}/cot/medcalc")
+        run("scripts/medcalc_summary.py", f"outputs/{SUITE}/cot/medcalc", "--bar", 0.2, "--min-each", 30)

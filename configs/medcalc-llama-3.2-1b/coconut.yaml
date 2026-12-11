@@ -1,0 +1,44 @@
+# COCONUT on MedCalc-Bench, from the CoT model (cot.yaml), with the recipe of the GSM8K Llama suites
+# (configs/full-llama-3.2-1b-icl/coconut.yaml, the COCONUT paper's Llama recipe): the CoT model's 3 epochs are stage 0,
+# then 1 epoch per stage with 1 thought per step. Epoch 1 is stage 0 (skipped); epochs 2-4 are stages 1-3 (1, 2, 3
+# thoughts, the first steps replaced); epoch 5 is the final stage (3 thoughts, every written step removed). MedCalc's
+# solutions have more steps than GSM8K's (median 6), so the last 3 thoughts stand for more of them.
+# The optimization of the GSM8K COCONUT runs and of cot.yaml: lr 2e-5, cosine, 3% warm-up, clipping, a new optimizer
+# each stage. Batch 1 x 32 (32 per step, as CoT). Tested at its last epoch, as every method.
+#   python scripts/train.py configs/medcalc-llama-3.2-1b/coconut.yaml
+name: medcalc-llama-3.2-1b/coconut
+method: coconut
+train_path: data/medcalc/train.json
+val_path: data/medcalc/valid.json
+model_id: meta-llama/Llama-3.2-1B
+save_path: checkpoints
+
+c_thought: 1
+epochs_per_stage: 1
+max_latent_stage: 3
+pad_latent_to_max: true
+
+seed: 0
+num_epochs: 5
+batch_size_training: 1
+gradient_accumulation_steps: 32  # 1 x 32 = 32 per step: fits an A100 40 GB
+lr: 0.00002
+weight_decay: 0.01
+reset_optimizer: true
+precision: bf16
+lr_schedule: cosine
+warmup_ratio: 0.03
+max_grad_norm: 1.0
+
+max_new_tokens: 64
+val_gen_from_epoch: 5
+max_val_examples: 100
+save_only_improve: false  # every epoch: with only-improved, a strict accuracy of 0 would save none
+save_dtype: float32
+
+load_best_from: medcalc-llama-3.2-1b/cot
+load_from_cot: true
+resume: 1
+
+num_workers: 1
+log_every: 50

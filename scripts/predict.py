@@ -28,7 +28,7 @@ from lre.training.loop import best_checkpoint, pick_device
 
 MAX_EXAMPLE_TOKENS = 128  # as for the MATH examples
 DATA_FILES = {"e2h": "e2h_gsm8k.json", "calibration": "calibration.json", "math": "math.json",
-              "medcalc": "medcalc.json"}
+              "medcalc": "medcalc.json", "medcalc-valid": "medcalc_valid.json"}
 # Kept from each problem in predictions.jsonl, when it has them
 EXTRA_FIELDS = ("rating", "rating_quantile", "level", "subject", "calculator", "category", "output_type", "note_type")
 
@@ -57,7 +57,7 @@ def parse_args() -> argparse.Namespace:
 def read_json(path: Path):
     if not path.exists():
         raise SystemExit(f"{path} not found: run scripts/prepare_data.py (calibration.json needs --n-calibration; "
-                         "medcalc.json: scripts/prepare_medcalc.py)")
+                         "medcalc*.json: scripts/prepare_medcalc.py)")
     return json.loads(path.read_text())
 
 

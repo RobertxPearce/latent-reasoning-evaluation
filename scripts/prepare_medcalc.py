@@ -17,6 +17,8 @@ Writes (under --out-dir, default data/):
                           patient note is also in the test split (170 test notes are), and without sequences (question,
                           steps and answer) over --max-train-tokens, which would not fit in memory
     medcalc/valid.json    --n-val random problems of the same, for validation during training
+    medcalc_valid.json    the same validation problems as full records (id, category, range, ...), to test the
+                          models on: the held-out set the confidence probes are fit on
     medcalc.config.json   the settings used
 
 The notes are long (median ~750 Llama tokens, up to ~2,300), far longer than any GSM8K question: read OOD results
@@ -75,6 +77,7 @@ def main() -> None:
     train_set, val_set = train_val_split(fits, n_val=args.n_val, seed=args.seed)
     write_json([to_coconut(r) for r in train_set], args.out_dir / "medcalc" / "train.json")
     write_json([to_coconut(r) for r in val_set], args.out_dir / "medcalc" / "valid.json")
+    write_json([{k: v for k, v in r.items() if k != "note"} for r in val_set], args.out_dir / "medcalc_valid.json")
 
     (args.out_dir / "medcalc.config.json").write_text(json.dumps({k: str(v) if isinstance(v, Path) else v
                                                                   for k, v in vars(args).items()}, indent=2))

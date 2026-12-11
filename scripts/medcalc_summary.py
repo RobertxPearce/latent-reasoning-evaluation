@@ -1,11 +1,13 @@
 """
-Summarize a model's MedCalc-Bench answers and say whether it passes the trial's bar.
+Summarize a model's MedCalc-Bench answers: accuracy overall and by category, output type and note type.
 
-    python scripts/medcalc_summary.py outputs/trial-medcalc-llama-3.2-1b/cot/medcalc
+    python scripts/medcalc_summary.py outputs/medcalc-llama-3.2-1b/cot/medcalc
+    python scripts/medcalc_summary.py outputs/trial-medcalc-llama-3.2-1b/cot/medcalc --bar 0.2 --min-each 30
 
-Correct is MedCalc's own rule (`correct_range`: within 5% for decimal answers, exact otherwise). The bar, set before
-the trial: accuracy of at least --bar, and at least --min-each right and wrong answers, so that calibration (which needs
-both) can be measured. Writes medcalc_summary.csv next to the answers.
+Correct is MedCalc's own rule (`correct_range`: within 5% for decimal answers, exact otherwise). With --bar (the trial):
+also TRIAL PASSED or FAILED, the bar set before the trial: accuracy of at least --bar, and at least --min-each right
+and wrong answers, so that calibration (which needs both) can be measured. Writes medcalc_summary.csv next to the
+answers.
 """
 
 import argparse
@@ -19,7 +21,7 @@ from lre.evaluation import load_predictions
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--bar", type=float, default=0.20, help="lowest accuracy that passes")
+    parser.add_argument("--bar", type=float, default=None, help="lowest accuracy that passes (the trial: 0.2)")
     parser.add_argument("--min-each", type=int, default=30, help="fewest right, and fewest wrong, answers that pass")
     return parser.parse_args()
 
@@ -48,6 +50,9 @@ def main() -> None:
         print(table)
 
     right, wrong = int(df["correct_range"].sum()), int((~df["correct_range"]).sum())
+    if args.bar is None:
+        print(f"\n{right}/{len(df)} right ({right / len(df):.1%}), {wrong} wrong.")
+        return
     passed = right / len(df) >= args.bar and min(right, wrong) >= args.min_each
     print(f"\n{right}/{len(df)} right ({right / len(df):.1%}), {wrong} wrong. Bar: {args.bar:.0%} and at least "
           f"{args.min_each} of each.")
