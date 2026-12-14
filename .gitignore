@@ -1,0 +1,32 @@
+# Secrets: never commit
+.env
+.env.*
+*.key
+*.pem
+
+# Python / uv
+.venv*/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Large files: datasets, model weights, big run outputs (activations, raw generations)
+data/
+outputs/
+wandb/
+*.pt
+*.pth
+*.bin
+*.ckpt
+*.safetensors
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Written by analyze.py and figures.py
+experiments/*/results/
+experiments/*/figures/

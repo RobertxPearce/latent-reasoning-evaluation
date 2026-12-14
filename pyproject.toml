@@ -1,0 +1,23 @@
+[project]
+name = "latent-reasoning-calibration"
+version = "0.1.0"
+description = "Training COCONUT's thoughts to separate right from wrong answers"
+requires-python = ">=3.12"
+dependencies = [
+    "datasets==3.1.0",
+    "matplotlib>=3.11.2",
+    "numpy==2.1.3",
+    "torch==2.8.0",
+    "transformers==4.51.3",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

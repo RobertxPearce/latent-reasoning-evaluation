@@ -1,0 +1,20 @@
+--method control --seed 0
+--method control --seed 1
+--method control --seed 2
+--method control --seed 3
+--method control --seed 4
+--method margin --r 0.1 --seed 0
+--method margin --r 0.1 --seed 1
+--method margin --r 0.1 --seed 2
+--method margin --r 0.1 --seed 3
+--method margin --r 0.1 --seed 4
+--method margin --r 0.3 --seed 0
+--method margin --r 1 --seed 0
+--method margin --r 3 --seed 0
+--method margin --r 1 --detach --seed 0
+--method brier_own --r 1 --seed 0
+--method margin --r 0.3 --seed 1
+--method margin --r 1 --seed 1
+--method margin --r 3 --seed 1
+--method margin --r 1 --detach --seed 1
+--method brier_own --r 1 --seed 1

@@ -1,0 +1,60 @@
+--penalty margin --r 1 --decay 100 --seed 0
+--penalty none --decay 100 --seed 0
+--penalty margin --r 1 --decay 100 --seed 0 --detach
+--penalty margin --r 1 --decay 100 --seed 1
+--penalty none --decay 100 --seed 1
+--penalty margin --r 1 --decay 100 --seed 1 --detach
+--penalty margin --r 1 --decay 100 --seed 2
+--penalty none --decay 100 --seed 2
+--penalty margin --r 1 --decay 100 --seed 2 --detach
+--penalty margin --r 1 --decay 100 --seed 3
+--penalty none --decay 100 --seed 3
+--penalty margin --r 1 --decay 100 --seed 3 --detach
+--penalty margin --r 1 --decay 100 --seed 4
+--penalty none --decay 100 --seed 4
+--penalty margin --r 1 --decay 100 --seed 4 --detach
+--penalty margin --r 1 --decay 100 --seed 5
+--penalty none --decay 100 --seed 5
+--penalty margin --r 1 --decay 100 --seed 5 --detach
+--penalty margin --r 1 --decay 100 --seed 6
+--penalty none --decay 100 --seed 6
+--penalty margin --r 1 --decay 100 --seed 6 --detach
+--penalty margin --r 1 --decay 100 --seed 7
+--penalty none --decay 100 --seed 7
+--penalty margin --r 1 --decay 100 --seed 7 --detach
+--penalty margin --r 1 --decay 100 --seed 8
+--penalty none --decay 100 --seed 8
+--penalty margin --r 1 --decay 100 --seed 8 --detach
+--penalty margin --r 1 --decay 100 --seed 9
+--penalty none --decay 100 --seed 9
+--penalty margin --r 1 --decay 100 --seed 9 --detach
+--penalty margin --r 1 --decay 100 --seed 10
+--penalty none --decay 100 --seed 10
+--penalty margin --r 1 --decay 100 --seed 10 --detach
+--penalty margin --r 1 --decay 100 --seed 11
+--penalty none --decay 100 --seed 11
+--penalty margin --r 1 --decay 100 --seed 11 --detach
+--penalty margin --r 1 --decay 100 --seed 12
+--penalty none --decay 100 --seed 12
+--penalty margin --r 1 --decay 100 --seed 12 --detach
+--penalty margin --r 1 --decay 100 --seed 13
+--penalty none --decay 100 --seed 13
+--penalty margin --r 1 --decay 100 --seed 13 --detach
+--penalty margin --r 1 --decay 100 --seed 14
+--penalty none --decay 100 --seed 14
+--penalty margin --r 1 --decay 100 --seed 14 --detach
+--penalty margin --r 1 --decay 100 --seed 15
+--penalty none --decay 100 --seed 15
+--penalty margin --r 1 --decay 100 --seed 15 --detach
+--penalty margin --r 1 --decay 100 --seed 16
+--penalty none --decay 100 --seed 16
+--penalty margin --r 1 --decay 100 --seed 16 --detach
+--penalty margin --r 1 --decay 100 --seed 17
+--penalty none --decay 100 --seed 17
+--penalty margin --r 1 --decay 100 --seed 17 --detach
+--penalty margin --r 1 --decay 100 --seed 18
+--penalty none --decay 100 --seed 18
+--penalty margin --r 1 --decay 100 --seed 18 --detach
+--penalty margin --r 1 --decay 100 --seed 19
+--penalty none --decay 100 --seed 19
+--penalty margin --r 1 --decay 100 --seed 19 --detach

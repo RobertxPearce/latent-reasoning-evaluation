@@ -1,0 +1,60 @@
+--penalty margin --r 1 --decay 100 --seed 0
+--penalty none --decay 100 --seed 0
+--penalty margin --r 1 --decay 100 --seed 1
+--penalty none --decay 100 --seed 1
+--penalty margin --r 1 --decay 100 --seed 2
+--penalty none --decay 100 --seed 2
+--penalty margin --r 1 --decay 100 --seed 3
+--penalty none --decay 100 --seed 3
+--penalty margin --r 1 --decay 100 --seed 4
+--penalty none --decay 100 --seed 4
+--penalty margin --r 1 --decay 100 --seed 5
+--penalty none --decay 100 --seed 5
+--penalty margin --r 1 --decay 100 --seed 6
+--penalty none --decay 100 --seed 6
+--penalty margin --r 1 --decay 100 --seed 7
+--penalty none --decay 100 --seed 7
+--penalty margin --r 1 --decay 100 --seed 8
+--penalty none --decay 100 --seed 8
+--penalty margin --r 1 --decay 100 --seed 9
+--penalty none --decay 100 --seed 9
+--penalty margin --r 1 --decay 100 --seed 0 --steps 1000
+--penalty none --decay 100 --seed 0 --steps 1000
+--penalty margin --r 1 --decay 100 --seed 1 --steps 1000
+--penalty none --decay 100 --seed 1 --steps 1000
+--penalty margin --r 1 --decay 100 --seed 2 --steps 1000
+--penalty none --decay 100 --seed 2 --steps 1000
+--penalty margin --r 1 --decay 100 --seed 3 --steps 1000
+--penalty none --decay 100 --seed 3 --steps 1000
+--penalty margin --r 1 --decay 100 --seed 4 --steps 1000
+--penalty none --decay 100 --seed 4 --steps 1000
+--penalty margin --r 1 --decay 100 --seed 5 --steps 1000
+--penalty none --decay 100 --seed 5 --steps 1000
+--penalty margin --r 1 --decay 100 --seed 6 --steps 1000
+--penalty none --decay 100 --seed 6 --steps 1000
+--penalty margin --r 1 --decay 100 --seed 7 --steps 1000
+--penalty none --decay 100 --seed 7 --steps 1000
+--penalty margin --r 1 --decay 100 --seed 8 --steps 1000
+--penalty none --decay 100 --seed 8 --steps 1000
+--penalty margin --r 1 --decay 100 --seed 9 --steps 1000
+--penalty none --decay 100 --seed 9 --steps 1000
+--penalty margin --r 1 --decay 100 --seed 0 --steps 2500
+--penalty none --decay 100 --seed 0 --steps 2500
+--penalty margin --r 1 --decay 100 --seed 1 --steps 2500
+--penalty none --decay 100 --seed 1 --steps 2500
+--penalty margin --r 1 --decay 100 --seed 2 --steps 2500
+--penalty none --decay 100 --seed 2 --steps 2500
+--penalty margin --r 1 --decay 100 --seed 3 --steps 2500
+--penalty none --decay 100 --seed 3 --steps 2500
+--penalty margin --r 1 --decay 100 --seed 4 --steps 2500
+--penalty none --decay 100 --seed 4 --steps 2500
+--penalty margin --r 1 --decay 100 --seed 5 --steps 2500
+--penalty none --decay 100 --seed 5 --steps 2500
+--penalty margin --r 1 --decay 100 --seed 6 --steps 2500
+--penalty none --decay 100 --seed 6 --steps 2500
+--penalty margin --r 1 --decay 100 --seed 7 --steps 2500
+--penalty none --decay 100 --seed 7 --steps 2500
+--penalty margin --r 1 --decay 100 --seed 8 --steps 2500
+--penalty none --decay 100 --seed 8 --steps 2500
+--penalty margin --r 1 --decay 100 --seed 9 --steps 2500
+--penalty none --decay 100 --seed 9 --steps 2500
