@@ -1,4 +1,4 @@
-"""Tests for training with in-context examples (docs/icl_training.md): the examples' text, `WithExamples`, batches
+"""Tests for training with in-context examples (configs/full-llama-3.2-1b-icl/): the examples' text, `WithExamples`, batches
 with several blocks of thoughts, COCONUT on such batches, the learning-rate schedule, and the new settings.
 
 On a tiny GPT-2 on the CPU; needs the GPT-2 tokenizer, as test_training.py.

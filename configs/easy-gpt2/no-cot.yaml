@@ -4,7 +4,7 @@
 name: easy-gpt2/no-cot
 method: no_cot
 train_path: data/coconut/train.json
-# Easy problems only; still to confirm with John (docs/implementation_differences.md, section 5)
+# Easy problems only, as in easy-gpt2/cot.yaml (see the comment there)
 val_path: data/coconut/valid.json
 model_id: openai-community/gpt2
 save_path: checkpoints

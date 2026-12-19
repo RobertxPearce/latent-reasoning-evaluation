@@ -1,5 +1,5 @@
 """
-Three checks on why in-context examples hurt the Task 2 models (docs/llama-3.2-1b_task2_overview.md, section 9): with
+Three checks on why in-context examples hurt the Task 2 models: with
 one example, E2H-GSM8K accuracy falls from 26-46% to 4-8%. Each check is run on the same random subset of E2H-GSM8K
 problems, with the same examples as Task 2 (held-out GSM8k-Aug problems, the same draw for each problem).
 

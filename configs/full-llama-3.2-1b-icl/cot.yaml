@@ -1,6 +1,6 @@
 # CoT with Llama 3.2 1B on all of GSM8k-Aug, trained to use in-context examples (task 2, ICL).
 # Same schedule as configs/full-llama-3.2-1b/ (the COCONUT paper's Llama recipe: 3 epochs of CoT, then 1 epoch per
-# stage, 1 thought per step), with three changes (docs/icl_training.md):
+# stage, 1 thought per step), with three changes:
 #   1. In-context examples: half the training problems get 1-4 other solved training problems before them, written
 #      as in the Task 2 prompts; the loss stays on the problem itself (MetaICL, Min et al. 2022).
 #   2. Gentler optimization: lr 2e-5 (was 1e-4, the official GPT-2 value) with 3% warm-up, a cosine schedule and

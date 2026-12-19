@@ -1,4 +1,4 @@
-"""Task 2 with Llama 3.2 1B trained to use in-context examples (configs/full-llama-3.2-1b-icl/, docs/icl_training.md):
+"""Task 2 with Llama 3.2 1B trained to use in-context examples (configs/full-llama-3.2-1b-icl/):
 train the 3 models on all of GSM8k-Aug, then test them with 0, 1, 2 and 4 examples on MATH and on E2H-GSM8K. COCONUT
 is tested twice with examples: answer-only examples (as the other suites) and examples written with thoughts (as it
 was trained).  python run/task2_icl/task2_llama_icl.py

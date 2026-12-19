@@ -1,6 +1,5 @@
 # Based on COCONUT's coconut.py (Copyright (c) Meta Platforms, Inc. and affiliates, MIT License), as changed in
-# John's version (Code/johns_coconut_implementation/coconut.py). The differences are listed in
-# docs/implementation_differences.md.
+# John's version (Code/johns_coconut_implementation/coconut.py).
 """
 The models the training loop runs.
 
