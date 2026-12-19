@@ -1,0 +1,42 @@
+# COCONUT with a slower curriculum: 6 stages instead of 3, so 6 thoughts and at most 6 steps replaced one at a time.
+# coconut.yaml replaces 3 steps one by one, then drops every step that is left, and 84% of MedCalc's training problems
+# have more than 3. With 6 stages 62% of them lose every step gradually. The question: does the model learn to use its
+# thoughts (scripts/thoughts_check.py) when the curriculum fits the data? Everything else as coconut.yaml: epochs 2-7
+# are stages 1-6, epoch 8 the final stage.
+#   python run/medcalc/medcalc_extra.py
+name: medcalc-llama-3.2-1b/coconut-6stage
+method: coconut
+train_path: data/medcalc/train.json
+val_path: data/medcalc/valid.json
+model_id: meta-llama/Llama-3.2-1B
+save_path: checkpoints
+
+c_thought: 1
+epochs_per_stage: 1
+max_latent_stage: 6
+pad_latent_to_max: true
+
+seed: 0
+num_epochs: 8
+batch_size_training: 1
+gradient_accumulation_steps: 32  # 1 x 32 = 32 per step: fits an A100 40 GB
+lr: 0.00002
+weight_decay: 0.01
+reset_optimizer: true
+precision: bf16
+lr_schedule: cosine
+warmup_ratio: 0.03
+max_grad_norm: 1.0
+
+max_new_tokens: 64
+val_gen_from_epoch: 8
+max_val_examples: 100
+save_only_improve: true  # the last epoch only (the only one with a validation accuracy), to save disk
+save_dtype: float32
+
+load_best_from: medcalc-llama-3.2-1b/cot
+load_from_cot: true
+resume: 1
+
+num_workers: 1
+log_every: 50
