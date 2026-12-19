@@ -225,7 +225,7 @@ def test_load_weights(tmp_path, tokenizer):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Review fixes (2026-11-23)
+# Config and restart checks
 
 
 def test_config_rejects_wrong_types(tmp_path):

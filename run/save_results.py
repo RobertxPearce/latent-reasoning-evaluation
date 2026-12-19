@@ -1,11 +1,11 @@
 """Copy one suite's finished runs from the GPU machine (Lambda or vast.ai) into this repo's folders and check every
-file. Run on the Mac, from anywhere:
+file. Run on your own computer, from anywhere:
 
-    python run/save_results.py full-llama-3.2-1b --ip 150.136.64.243
-    python run/save_results.py full-llama-3.2-1b-icl --vast --ip 213.181.111.2 --port 41234
+    python run/save_results.py full-llama-3.2-1b --ip <ip> --key <key file>
+    python run/save_results.py full-llama-3.2-1b-icl --vast --ip <ip> --port <port>
 
-Lambda: user ubuntu, the repo at /lambda/nfs/lre/latent-reasoning-evaluation, the key ~/.ssh/macbook-lambda.pem.
-vast.ai (--vast): user root, the repo at ~/latent-reasoning-evaluation, your usual SSH key; take the IP and port from
+Lambda: user ubuntu, the repo at /lambda/nfs/lre/latent-reasoning-evaluation, the key given with --key.
+vast.ai (--vast): user root, the repo at ~/latent-reasoning-evaluation, ssh's own keys; take the IP and port from
 the instance's "Direct ssh connect" line (ssh -p <port> root@<ip>). --user, --root and --key change any of these.
 
 Copies, for the suite (easy-gpt2, full-gpt2, full-llama-3.2-1b, ...):
@@ -16,10 +16,10 @@ Copies, for the suite (easy-gpt2, full-gpt2, full-llama-3.2-1b, ...):
 and the same for <suite>/coconut-base (COCONUT from the base model) when the GPU machine has its answers.
 Add:
     --all          every checkpoint and resume state too
-    --no-weights   no checkpoints or resume states (they stay on the GPU machine), when the Mac is short of space
+    --no-weights   no checkpoints or resume states (they stay on the GPU machine), when the local disk is short of space
     --ssd NAME     to an external drive (its name in Finder) instead of the repo; always every checkpoint
 
-Only reads from the GPU machine, and stops if a job is still running there or if its data files differ from the Mac's.
+Only reads from the GPU machine, and stops if a job is still running there or if its data files differ from the local ones.
 If it stops, run the same command again: files already copied are skipped. The copy is safe only once it prints
 "ALL FILES OK". The GPU machine needs rsync (run/install.sh installs it).
 """
@@ -37,11 +37,11 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 METHODS = ("cot", "no-cot", "coconut")
 OPTIONAL_METHODS = ("coconut-base",)  # copied too when the GPU machine has them (task2_llama_icl_coconut_base.py)
-# The models must have been trained on the same problems as the Mac's other results
+# The models must have been trained on the same problems as the local results
 DATA_FILES = ("data/calibration.json", "data/coconut/train.json", "data/coconut/train_full.json")
 SPARE = 5e9  # always leave this much free
-LAMBDA = {"user": "ubuntu", "root": "/lambda/nfs/lre/latent-reasoning-evaluation", "key": "~/.ssh/macbook-lambda.pem"}
-VAST = {"user": "root", "root": "~/latent-reasoning-evaluation", "key": None}  # None: ssh's own keys
+LAMBDA = {"user": "ubuntu", "root": "/lambda/nfs/lre/latent-reasoning-evaluation", "key": None}
+VAST = {"user": "root", "root": "~/latent-reasoning-evaluation", "key": None}  # None (both): ssh's own keys
 
 
 def sha256(path: Path) -> str:
@@ -73,8 +73,7 @@ def main() -> None:
     parser.add_argument("--all", action="store_true", help="every checkpoint, not only the best ones")
     parser.add_argument("--no-weights", action="store_true",
                         help="no checkpoints or resume states (they stay on the GPU machine): everything else")
-    parser.add_argument("--key", help="the SSH key file (default: ~/.ssh/macbook-lambda.pem on Lambda; ssh's own "
-                                      "keys on vast.ai)")
+    parser.add_argument("--key", help="the SSH key file (default: ssh's own keys)")
     parser.add_argument("--repo", type=Path, default=REPO, help=argparse.SUPPRESS)  # for tests
     parser.add_argument("--spare", type=float, default=SPARE, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -130,14 +129,15 @@ def main() -> None:
         elif f"checkpoints/{run}" in found:
             print(f"Not copying {run}: it has no test answers yet")
 
-    # Same data as the Mac's (skipped for files the Mac doesn't have, e.g. on a new Mac)
+    # Same data as the local copy (skipped for files that aren't here, e.g. on a new computer)
     remote_sums = dict(reversed(line.split()) for line in lambda_run(f"sha256sum {' '.join(DATA_FILES)}").splitlines())
     for name in DATA_FILES:
         local = args.repo / name
         if local.exists() and sha256(local) != remote_sums[name]:
-            raise SystemExit(f"{name} on {where} differs from the Mac's: these models were trained on other data")
+            raise SystemExit(f"{name} on {where} differs from the local copy: these models were trained on other data")
 
-    subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])  # keep the Mac awake until this ends
+    if sys.platform == "darwin":
+        subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])  # keep macOS awake until this ends
 
     parts = [*(f"checkpoints/{r}" for r in runs), *(f"outputs/{r}" for r in runs), f"results/{args.suite}", "logs"]
 

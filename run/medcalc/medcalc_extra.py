@@ -7,7 +7,7 @@ most useful first, so that stopping early loses the least:
 3. The whole suite again with another seed (configs/medcalc-llama-3.2-1b-seed1/). CoT's test last.  ~6 hours
 
     python run/medcalc/medcalc_extra.py
-    python run/medcalc/medcalc_extra.py --until 2026-12-12T23:45   # start no part that can't finish by then (UTC)
+    python run/medcalc/medcalc_extra.py --until <UTC time>         # start no part that can't finish by then (UTC)
 
 Needs the suite's outputs and checkpoints. If it stops, run it again: finished parts are kept.
 """

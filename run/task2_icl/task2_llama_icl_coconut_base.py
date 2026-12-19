@@ -4,7 +4,7 @@ E2H-GSM8K, with answer-only examples and with examples written with thoughts.  p
 
 Run it after task2_llama_icl.py, on the same machine: then the Task 2 tables are made again with its rows added
 ("coconut-base", "coconut-base-thoughts"). On a machine without the suite's other answers, the tables are left
-for later (scripts/task2_icl.py on the Mac, once everything is copied there). ~20-22 h on an A100 80 GB. If it
+for later (scripts/task2_icl.py, once everything is copied to one machine). ~20-22 h on an A100 80 GB. If it
 stops, run it again: finished epochs and tests are kept.
 """
 
@@ -32,5 +32,5 @@ if __name__ == "__main__":
             for data in ("math", "e2h"):
                 run("scripts/task2_icl.py", "--suite", SUITE, "--data", data, "--shots", *SHOTS)
         else:
-            print(f"The suite's other answers aren't here: make the tables on the Mac with scripts/task2_icl.py "
+            print(f"The suite's other answers aren't here: make the tables with scripts/task2_icl.py "
                   f"--suite {SUITE} (--data math and --data e2h) once everything is copied", flush=True)
